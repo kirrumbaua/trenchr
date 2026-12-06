@@ -14,7 +14,8 @@ Native Android mobile trading companion built for **Solana Seeker** using Kotlin
 ## Architecture & Security
 
 - **`android/`** - Native Kotlin + Jetpack Compose Android app (`sh.kakarot.trenchr`, `minSdk 26`, `targetSdk 37`). Zero API keys are bundled in the APK.
-- **`proxy/`** - Lightweight Next.js server-side proxy deployed on Vercel that holds `COINGECKO_API_KEY` strictly in server environment variables, caches CoinGecko Pro responses, builds Jupiter v1 swap transactions, resolves `.skr` domains, and verifies SIWS/SGT challenges.
+- **`proxy/`** - Lightweight Next.js server-side proxy deployed on Vercel (`https://trenchr-gamma.vercel.app`) that holds `COINGECKO_API_KEY` strictly in server environment variables, serves edge-cached CoinGecko Pro responses, builds Jupiter v1 swap transactions, resolves `.skr` domains, verifies SIWS/SGT challenges, and hosts Digital Asset Links (`/.well-known/assetlinks.json`), `/privacy`, and `/terms`.
+- **`dapp-store/`** - Complete Solana dApp Store submission package (`config.yaml`, `512x512` icon, `1200x600` banner, `1200x1200` feature graphic, four `1080x1920` screenshots, and `@solana-mobile/dapp-store-cli` >= 1.0.1 publish runbook).
 
 ## Local Development
 

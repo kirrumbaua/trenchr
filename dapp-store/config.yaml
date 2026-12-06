@@ -1,0 +1,91 @@
+# Solana dApp Store Listing & Release Manifest for Trenchr
+# Ready for Publisher Portal registration (https://publish.solanamobile.com)
+# and @solana-mobile/dapp-store-cli >= 1.0.1 publishing.
+
+publisher:
+  name: kakarot.sh
+  website: https://trenchr-gamma.vercel.app
+  email: 0xkakarotsh@users.noreply.github.com
+  support_url: https://github.com/kirrumbaua/trenchr/issues
+  media:
+    - purpose: icon
+      uri: ./media/icon-512.png
+
+app:
+  name: Trenchr
+  address: "" # Populated after minting the App NFT in https://publish.solanamobile.com
+  android_package: sh.kakarot.trenchr
+  urls:
+    license_url: https://trenchr-gamma.vercel.app/terms
+    copyright_url: https://github.com/kirrumbaua/trenchr/blob/main/README.md
+    privacy_policy_url: https://trenchr-gamma.vercel.app/privacy
+    website: https://trenchr-gamma.vercel.app
+  media:
+    - purpose: icon
+      uri: ./media/icon-512.png
+    - purpose: banner
+      uri: ./media/banner-1200x600.png
+    - purpose: featureGraphic
+      uri: ./media/feature-1200x1200.png
+
+release:
+  address: "" # Populated automatically by dapp-store CLI on release mint
+  media:
+    - purpose: icon
+      uri: ./media/icon-512.png
+    - purpose: screenshot
+      uri: ./media/screenshot-1-markets.png
+    - purpose: screenshot
+      uri: ./media/screenshot-2-token-detail.png
+    - purpose: screenshot
+      uri: ./media/screenshot-3-swap.png
+    - purpose: screenshot
+      uri: ./media/screenshot-4-swap-sheet.png
+  files:
+    - purpose: install
+      uri: ../android/app/build/outputs/apk/release/app-release.apk
+  catalog:
+    en-US:
+      name: Trenchr
+      short_description: Pocket Solana alpha, haptic charts, alerts & 1-tap swaps.
+      long_description: >-
+        Trenchr is a native Kotlin and Jetpack Compose Solana mobile trading companion built for
+        Solana Seeker. Track live Solana trending pools, 24h volume leaders, and gainers powered by
+        CoinGecko Pro; scrub interactive OHLCV charts with haptic feedback; catch copied contract
+        addresses or share screenshots directly from X and Telegram via Android Share Sheet;
+        inspect profitable top-trader wallets in one tap; arm 1-tap AFK Exit Guard push alerts
+        (+50% TP, -20% SL, -25% pool rug) with a Glance home-screen widget; and execute Buy/Sell
+        swaps through Jupiter v1 and Mobile Wallet Adapter with .skr domain and Seeker Genesis
+        Token (SGT) support.
+      new_in_version: >-
+        v1.1.0: Added clickable Top Trader Wallet X-Ray, Clipboard Solana CA catcher, full Buy/Sell
+        Jupiter v1 swaps with quick-sell presets, 3-Signal Entry Read, 1-Tap AFK Exit Guard, SWR
+        disk caching, Vercel Edge caching, and Coil disk logo caching.
+      saga_features: >-
+        Native Mobile Wallet Adapter / Seeker Connect signing, Seeker Genesis Token (SGT) SIWS
+        verification, .skr domain resolution, Android Share Sheet OCR-to-Trade, Glance home-screen
+        widget, and haptic OHLCV chart scrubbing.
+  android_details:
+    android_package: sh.kakarot.trenchr
+    version_code: 2
+    version: 1.1.0
+    min_sdk: 26
+    target_sdk: 37
+    cert_fingerprint: 80:DC:8A:56:7D:C5:AC:D4:D9:32:B3:46:A5:05:47:F6:FC:9D:EF:E1:1C:89:4C:A5:E4:E2:AA:9E:0B:D3:59:56
+    locales:
+      - en-US
+    permissions:
+      - android.permission.INTERNET
+      - android.permission.VIBRATE
+      - android.permission.POST_NOTIFICATIONS
+
+solana_mobile_dapp_publisher_portal:
+  google_store_package: ""
+  testing_instructions: >-
+    1. Open Trenchr and browse live Trending, Volume, and Gainers Solana pools (CoinGecko Pro).
+    2. Tap any runner to scrub the interactive OHLCV chart across 1H/24H/7D/30D, check the
+       3-Signal Entry Read, and tap any Top Trader row to inspect their Solana bags.
+    3. Tap Swap to test live Jupiter v1 Buy/Sell quotes and Mobile Wallet Adapter / Seeker Connect.
+    4. Tap Guard / Alert to arm 1-Tap Exit Guard push alerts or add the Trenchr Watch home widget.
+    5. Copy any Solana CA or Share any token screenshot from X/Telegram/Photos directly to Trenchr.
+    6. Connect a wallet on the Wallet tab to view live balances, PnL, .skr domain, and SGT status.

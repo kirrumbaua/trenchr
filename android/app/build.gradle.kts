@@ -23,10 +23,14 @@ android {
 
     signingConfigs {
         create("release") {
-            val ksPath = project.findProperty("TRENCHR_KEYSTORE_PATH") as String?
-            val ksPass = project.findProperty("TRENCHR_KEYSTORE_PASSWORD") as String?
-            val keyAliasVal = project.findProperty("TRENCHR_KEY_ALIAS") as String?
-            val keyPassVal = project.findProperty("TRENCHR_KEY_PASSWORD") as String?
+            val ksPath = (project.findProperty("TRENCHR_KEYSTORE_PATH") as String?)
+                ?: System.getenv("TRENCHR_KEYSTORE_PATH")
+            val ksPass = (project.findProperty("TRENCHR_KEYSTORE_PASSWORD") as String?)
+                ?: System.getenv("TRENCHR_KEYSTORE_PASSWORD")
+            val keyAliasVal = (project.findProperty("TRENCHR_KEY_ALIAS") as String?)
+                ?: System.getenv("TRENCHR_KEY_ALIAS")
+            val keyPassVal = (project.findProperty("TRENCHR_KEY_PASSWORD") as String?)
+                ?: System.getenv("TRENCHR_KEY_PASSWORD")
             if (ksPath != null && file(ksPath).exists()) {
                 storeFile = file(ksPath)
                 storePassword = ksPass ?: ""
