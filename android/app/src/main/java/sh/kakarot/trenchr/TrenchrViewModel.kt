@@ -50,7 +50,6 @@ import sh.kakarot.trenchr.domain.WalletHolding
 import sh.kakarot.trenchr.domain.WalletPortfolio
 import sh.kakarot.trenchr.domain.WidgetWatchSnapshot
 import sh.kakarot.trenchr.util.Haptics
-import sh.kakarot.trenchr.util.MwaKeepAliveService
 import sh.kakarot.trenchr.util.SilentOcrEngine
 import sh.kakarot.trenchr.util.TrenchrMwaLink
 import sh.kakarot.trenchr.widget.TrenchrWatchWidget
@@ -749,9 +748,7 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
             )
         }
         try {
-            val auth = seekerConnect.authorization.value ?: withMwaKeepAlive {
-                seekerConnect.connect(host)
-            }
+            val auth = seekerConnect.authorization.value ?: seekerConnect.connect(host)
             val payer = auth.accounts.firstOrNull()?.address
                 ?: throw IllegalStateException("No wallet authorized")
 
@@ -762,9 +759,7 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
             val txBytes = Base64.decode(swapTxBase64, Base64.DEFAULT)
 
             _uiState.update { it.copy(swapStatus = "Approve swap in wallet...") }
-            val sigBytes = withMwaKeepAlive {
-                seekerConnect.signAndSendTransactions(host, listOf(txBytes)).single()
-            }
+            val sigBytes = seekerConnect.signAndSendTransactions(host, listOf(txBytes)).single()
             val sigBase58 = Base58.encodeToString(sigBytes)
 
             Haptics.confirm(getApplication())
@@ -921,33 +916,26 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
 
     // ---- Wallet, Portfolio PnL, .skr & Seeker Genesis Token ----
 
-    private suspend inline fun <T> withMwaKeepAlive(block: () -> T): T {
-        val app = getApplication<Application>()
-        MwaKeepAliveService.start(app)
-        return try {
-            block()
-        } finally {
-            MwaKeepAliveService.stop(app)
-        }
-    }
-
-    fun connectWallet(host: ComponentActivity) = host.lifecycleScope.launch {
-        _uiState.update { it.copy(isWalletBusy = true, walletError = null, walletNotice = null) }
-        try {
-            withMwaKeepAlive { seekerConnect.connect(host) }
-        } catch (e: SeekerConnectException) {
-            if (e.code != SeekerConnectException.Code.CANCELLED) {
-                val friendly = when (e.code) {
-                    SeekerConnectException.Code.NO_WALLET_FOUND ->
-                        "No Solana wallet found. Install Phantom, Solflare, or use Seeker."
-                    SeekerConnectException.Code.ASSOCIATION_FAILED ->
-                        "Wallet did not respond in time. Try connecting again."
-                    else -> "Wallet connection failed (${e.code})"
+    fun connectWallet(host: ComponentActivity) {
+        if (_uiState.value.isWalletBusy) return
+        host.lifecycleScope.launch {
+            _uiState.update { it.copy(isWalletBusy = true, walletError = null, walletNotice = null) }
+            try {
+                seekerConnect.connect(host)
+            } catch (e: SeekerConnectException) {
+                if (e.code != SeekerConnectException.Code.CANCELLED) {
+                    val friendly = when (e.code) {
+                        SeekerConnectException.Code.NO_WALLET_FOUND ->
+                            "No Solana wallet found. Install Phantom, Solflare, or use Seeker."
+                        SeekerConnectException.Code.ASSOCIATION_FAILED ->
+                            "Wallet did not respond in time. Try connecting again."
+                        else -> "Wallet connection failed (${e.code})"
+                    }
+                    _uiState.update { it.copy(walletError = friendly) }
                 }
-                _uiState.update { it.copy(walletError = friendly) }
+            } finally {
+                _uiState.update { it.copy(isWalletBusy = false) }
             }
-        } finally {
-            _uiState.update { it.copy(isWalletBusy = false) }
         }
     }
 
@@ -1004,21 +992,23 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun verifySeeker(host: ComponentActivity) = host.lifecycleScope.launch {
-        _uiState.update { it.copy(isWalletBusy = true, walletError = null, walletNotice = null) }
-        try {
-            val challenge = api.requestSiwsChallenge()
-            val payload = SeekerSignInPayload(
-                domain = challenge.domain,
-                statement = challenge.statement,
-                uri = challenge.uri,
-                version = challenge.version,
-                chainId = challenge.chainId,
-                nonce = challenge.nonce,
-                issuedAt = challenge.issuedAt,
-                expirationTime = challenge.expirationTime,
-            )
-            val signed = withMwaKeepAlive { seekerConnect.signIn(host, payload) }
+    fun verifySeeker(host: ComponentActivity) {
+        if (_uiState.value.isWalletBusy) return
+        host.lifecycleScope.launch {
+            _uiState.update { it.copy(isWalletBusy = true, walletError = null, walletNotice = null) }
+            try {
+                val challenge = api.requestSiwsChallenge()
+                val payload = SeekerSignInPayload(
+                    domain = challenge.domain,
+                    statement = challenge.statement,
+                    uri = challenge.uri,
+                    version = challenge.version,
+                    chainId = challenge.chainId,
+                    nonce = challenge.nonce,
+                    issuedAt = challenge.issuedAt,
+                    expirationTime = challenge.expirationTime,
+                )
+                val signed = seekerConnect.signIn(host, payload)
             val result = api.verifySiwsAndSgt(
                 address = signed.address,
                 nonce = challenge.nonce,
@@ -1040,14 +1030,15 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
                 )
             }
             refreshPortfolio(signed.address)
-        } catch (e: SeekerConnectException) {
-            if (e.code.name != "CANCELLED") {
-                _uiState.update { it.copy(walletError = "Verification cancelled (${e.code})") }
+            } catch (e: SeekerConnectException) {
+                if (e.code != SeekerConnectException.Code.CANCELLED) {
+                    _uiState.update { it.copy(walletError = "Verification cancelled (${e.code})") }
+                }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(walletError = e.message ?: "Verification failed") }
+            } finally {
+                _uiState.update { it.copy(isWalletBusy = false) }
             }
-        } catch (e: Exception) {
-            _uiState.update { it.copy(walletError = e.message ?: "Verification failed") }
-        } finally {
-            _uiState.update { it.copy(isWalletBusy = false) }
         }
     }
 
