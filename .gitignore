@@ -4,6 +4,7 @@
 .env*.local
 *.jks
 *.keystore
+*.apk
 
 # Node / Next.js
 proxy/node_modules/
