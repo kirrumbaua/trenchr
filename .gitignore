@@ -1,0 +1,26 @@
+# Secrets (never commit)
+.env
+.env.local
+.env*.local
+*.jks
+*.keystore
+
+# Node / Next.js
+proxy/node_modules/
+proxy/.next/
+proxy/out/
+proxy/.vercel/
+
+# Android / Gradle
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/*.iml
+android/captures/
+android/.cxx/
+
+# OS / Misc
+.DS_Store
+Thumbs.db

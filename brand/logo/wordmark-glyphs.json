@@ -1,0 +1,121 @@
+{
+ "units": "wordmark: cap height 100, cap top y=0, baseline y=100, x from the pen origin; index = data-glyph",
+ "text": "Trenchr",
+ "glyphs": [
+  {
+   "index": 1,
+   "char": "T",
+   "x0": 1.55,
+   "x1": 80.56,
+   "pen_x": 0.0,
+   "advance": 75.77,
+   "cap_top": 0,
+   "baseline": 100,
+   "stems": [
+    [
+     31.97,
+     50.28
+    ]
+   ]
+  },
+  {
+   "index": 2,
+   "char": "r",
+   "x0": 81.41,
+   "x1": 123.66,
+   "pen_x": 71.55,
+   "advance": 51.97,
+   "cap_top": 0,
+   "baseline": 100,
+   "stems": [
+    [
+     81.41,
+     99.44
+    ]
+   ]
+  },
+  {
+   "index": 3,
+   "char": "e",
+   "x0": 124.79,
+   "x1": 196.9,
+   "pen_x": 119.3,
+   "advance": 81.83,
+   "cap_top": 0,
+   "baseline": 100,
+   "stems": []
+  },
+  {
+   "index": 4,
+   "char": "n",
+   "x0": 206.76,
+   "x1": 271.69,
+   "pen_x": 196.9,
+   "advance": 82.82,
+   "cap_top": 0,
+   "baseline": 100,
+   "stems": [
+    [
+     206.76,
+     224.79
+    ],
+    [
+     253.66,
+     271.69
+    ]
+   ]
+  },
+  {
+   "index": 5,
+   "char": "c",
+   "x0": 280.99,
+   "x1": 353.1,
+   "pen_x": 275.49,
+   "advance": 80.28,
+   "cap_top": 0,
+   "baseline": 100,
+   "stems": [
+    [
+     280.99,
+     299.72
+    ]
+   ]
+  },
+  {
+   "index": 6,
+   "char": "h",
+   "x0": 361.41,
+   "x1": 426.34,
+   "pen_x": 351.55,
+   "advance": 82.39,
+   "cap_top": 0,
+   "baseline": 100,
+   "stems": [
+    [
+     361.41,
+     379.44
+    ],
+    [
+     408.31,
+     426.34
+    ]
+   ]
+  },
+  {
+   "index": 7,
+   "char": "r",
+   "x0": 439.58,
+   "x1": 481.83,
+   "pen_x": 429.72,
+   "advance": 57.61,
+   "cap_top": 0,
+   "baseline": 100,
+   "stems": [
+    [
+     439.58,
+     457.61
+    ]
+   ]
+  }
+ ]
+}

@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Trenchr</string>
+    <string name="widget_name">Trenchr Watch</string>
+    <string name="widget_description">Live price and 24h move for your top watched Solana token.</string>
+</resources>
