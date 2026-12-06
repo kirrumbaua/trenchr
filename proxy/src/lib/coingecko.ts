@@ -296,37 +296,47 @@ function dedupeMarketTokens(tokens: MarketToken[], skipStables: boolean, filterS
 }
 
 export async function fetchMarkets(tab: MarketTab): Promise<MarketToken[]> {
-  let path: string;
+  let primaryPath: string;
   if (tab === "trending") {
-    path = "/onchain/networks/solana/trending_pools?include=base_token&page=1";
+    primaryPath = "/onchain/networks/solana/trending_pools?include=base_token&page=1";
   } else if (tab === "volume") {
-    path =
-      "/onchain/pools/megafilter?networks=solana&sort=h24_volume_usd_desc&include=base_token&page=1";
+    primaryPath =
+      "/onchain/pools/megafilter?networks=solana&sort=h24_volume_usd_desc&min_reserve_in_usd=10000&include=base_token&page=1";
   } else {
-    path =
-      "/onchain/pools/megafilter?networks=solana&sort=h24_price_change_percentage_desc&min_reserve_in_usd=50000&min_h24_volume_usd=25000&include=base_token&page=1";
+    primaryPath =
+      "/onchain/pools/megafilter?networks=solana&sort=h24_price_change_percentage_desc&min_reserve_in_usd=25000&min_h24_volume_usd=10000&include=base_token&page=1";
   }
 
-  let res: { data?: RawPoolItem[]; included?: RawIncludedItem[] };
-  try {
-    res = await cgFetch<{ data?: RawPoolItem[]; included?: RawIncludedItem[] }>(path, 45_000);
-  } catch (err) {
-    if (tab !== "trending") {
-      res = await cgFetch<{ data?: RawPoolItem[]; included?: RawIncludedItem[] }>(
-        "/onchain/networks/solana/trending_pools?include=base_token&page=1",
-        45_000
-      );
-    } else {
-      throw err;
+  const paths =
+    tab === "trending"
+      ? [primaryPath]
+      : [primaryPath, "/onchain/networks/solana/trending_pools?include=base_token&page=1"];
+
+  const responses = await Promise.allSettled(
+    paths.map((p) =>
+      cgFetch<{ data?: RawPoolItem[]; included?: RawIncludedItem[] }>(p, 45_000)
+    )
+  );
+
+  const combined: MarketToken[] = [];
+  for (const r of responses) {
+    if (r.status !== "fulfilled") continue;
+    const tokenMap = buildTokenMap(r.value.included);
+    for (const pool of r.value.data ?? []) {
+      const parsed = parsePoolToMarketToken(pool, tokenMap);
+      if (parsed) combined.push(parsed);
     }
   }
 
-  const tokenMap = buildTokenMap(res.included);
-  const parsed = (res.data ?? [])
-    .map((p) => parsePoolToMarketToken(p, tokenMap))
-    .filter((t): t is MarketToken => t !== null);
+  if (combined.length === 0) {
+    throw new Error("Unable to load Solana pools from CoinGecko Pro.");
+  }
 
-  let deduped = dedupeMarketTokens(parsed, tab !== "volume", true);
+  let deduped = dedupeMarketTokens(combined, tab !== "volume", true);
+  if (deduped.length < 6) {
+    deduped = dedupeMarketTokens(combined, tab !== "volume", false);
+  }
+
   if (tab === "gainers") {
     deduped = deduped.sort((a, b) => (b.priceChange24h ?? -999) - (a.priceChange24h ?? -999));
   } else if (tab === "volume") {

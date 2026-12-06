@@ -4,7 +4,7 @@ plugins {
 }
 
 val trenchrProxyUrl = (project.findProperty("TRENCHR_PROXY_URL") as String?)
-    ?: "https://trenchr-proxy.vercel.app"
+    ?: "https://trenchr-gamma.vercel.app"
 
 android {
     namespace = "sh.kakarot.trenchr"
