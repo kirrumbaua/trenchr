@@ -969,7 +969,12 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
     private fun refreshPortfolio(address: String) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingPortfolio = true, walletError = null) }
-            runCatching { api.fetchWalletPortfolio(address) }
+            // Android 15 can briefly restrict background DNS for ~300ms while snapping back from a wallet.
+            val result = runCatching { api.fetchWalletPortfolio(address) }.recoverCatching {
+                delay(900)
+                api.fetchWalletPortfolio(address)
+            }
+            result
                 .onSuccess { p ->
                     memWallets[address] = System.currentTimeMillis() to p
                     _uiState.update {

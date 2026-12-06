@@ -21,6 +21,7 @@ android/.idea/
 android/*.iml
 android/captures/
 android/.cxx/
+android/.kotlin/
 
 # OS / Misc
 .DS_Store

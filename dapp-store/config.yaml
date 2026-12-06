@@ -58,18 +58,19 @@ release:
         swaps through Jupiter v1 and Mobile Wallet Adapter with .skr domain and Seeker Genesis
         Token (SGT) support.
       new_in_version: >-
-        v1.1.2: Hardened Mobile Wallet Adapter session keep-alive against OEM background freezers,
-        verified Digital Asset Links app identity (strict application/json + App Links autoVerify),
-        clickable Top Trader Wallet X-Ray, Clipboard Solana CA catcher, full Buy/Sell Jupiter v1
-        swaps, 3-Signal Entry Read, 1-Tap AFK Exit Guard, and SWR + Coil disk caching.
+        v1.1.5: Hardened Mobile Wallet Adapter transport (TrenchrMwaLink) for singleTask wallets
+        with instant snap-back and transient post-resume DNS retry, strict application/json Digital
+        Asset Links verification, clickable Top Trader Wallet X-Ray, Clipboard Solana CA catcher,
+        full Buy/Sell Jupiter v1 swaps, 3-Signal Entry Read, 1-Tap AFK Exit Guard, and SWR + Coil
+        disk caching.
       saga_features: >-
         Native Mobile Wallet Adapter / Seeker Connect signing, Seeker Genesis Token (SGT) SIWS
         verification, .skr domain resolution, Android Share Sheet OCR-to-Trade, Glance home-screen
         widget, and haptic OHLCV chart scrubbing.
   android_details:
     android_package: sh.kakarot.trenchr
-    version_code: 6
-    version: 1.1.4
+    version_code: 7
+    version: 1.1.5
     min_sdk: 26
     target_sdk: 37
     cert_fingerprint: 80:DC:8A:56:7D:C5:AC:D4:D9:32:B3:46:A5:05:47:F6:FC:9D:EF:E1:1C:89:4C:A5:E4:E2:AA:9E:0B:D3:59:56
