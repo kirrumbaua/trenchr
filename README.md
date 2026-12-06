@@ -1,6 +1,12 @@
 # Trenchr
 
-Native Android mobile trading companion built for **Solana Seeker** using Kotlin, Jetpack Compose, Mobile Wallet Adapter (`seeker-connect`), Jupiter v1 Swap routing, and live CoinGecko Pro on-chain market data.
+Native Android mobile trading companion built for **Solana Seeker** using Kotlin, Jetpack Compose, hardened Mobile Wallet Adapter (`TrenchrMwaLink` + `seeker-connect`), Jupiter v1 Swap routing, and live CoinGecko Pro on-chain market data.
+
+## Download Signed APK (Latest: v1.1.5)
+
+- **GitHub Release:** https://github.com/kirrumbaua/trenchr/releases/tag/v1.1.5
+- **Direct APK Download (`41.7 MB`, signed):** https://github.com/kirrumbaua/trenchr/releases/download/v1.1.5/trenchr-v1.1.5-release.apk
+- **Live Edge API Proxy & Verified Digital Asset Links:** https://trenchr-gamma.vercel.app
 
 ## What Trenchr Does
 
