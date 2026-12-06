@@ -12,12 +12,19 @@ export async function GET(req: NextRequest) {
 
   try {
     const tokens = await fetchMarkets(tab);
-    return NextResponse.json({
-      tab,
-      count: tokens.length,
-      tokens,
-      updatedAt: new Date().toISOString(),
-    });
+    return NextResponse.json(
+      {
+        tab,
+        count: tokens.length,
+        tokens,
+        updatedAt: new Date().toISOString(),
+      },
+      {
+        headers: {
+          "Cache-Control": "public, s-maxage=20, stale-while-revalidate=60",
+        },
+      }
+    );
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to load Solana markets.";
     return NextResponse.json({ error: message }, { status: 502 });

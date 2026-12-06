@@ -180,6 +180,13 @@ function cleanImageUrl(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const trimmed = raw.trim();
   if (!trimmed || trimmed === "missing.png" || trimmed.includes("missing.png")) return null;
+  if (trimmed.startsWith("ipfs://")) {
+    const cid = trimmed.slice("ipfs://".length).replace(/^ipfs\//, "");
+    return cid ? `https://cf-ipfs.com/ipfs/${cid}` : null;
+  }
+  if (trimmed.startsWith("http://")) {
+    return `https://${trimmed.slice("http://".length)}`;
+  }
   if (!trimmed.startsWith("https://")) return null;
   return trimmed;
 }
@@ -343,7 +350,22 @@ export async function fetchMarkets(tab: MarketTab): Promise<MarketToken[]> {
     deduped = deduped.sort((a, b) => b.volume24hUsd - a.volume24hUsd);
   }
 
-  return deduped.slice(0, 20);
+  const top = deduped.slice(0, 20);
+  // Enrich any tokens missing logos in a single fast multi-token batch call
+  const missingLogos = top.filter((t) => !t.imageUrl).map((t) => t.mint).slice(0, 15);
+  if (missingLogos.length > 0) {
+    try {
+      const snaps = await fetchAlertSnapshots(missingLogos);
+      for (const token of top) {
+        if (!token.imageUrl && snaps[token.mint]?.imageUrl) {
+          token.imageUrl = snaps[token.mint].imageUrl;
+        }
+      }
+    } catch {
+      // Optional logo enrichment
+    }
+  }
+  return top;
 }
 
 export async function searchSolanaTokens(rawQuery: string): Promise<MarketToken[]> {
@@ -400,40 +422,90 @@ function getOhlcvParams(range: ChartRange): { timeframe: string; aggregate: numb
 
 export async function fetchTokenDetail(
   rawQuery: string,
-  range: ChartRange = "24H"
+  range: ChartRange = "24H",
+  hintPoolAddress?: string
 ): Promise<TokenDetailPayload> {
+  const cleaned = rawQuery.trim().replace(/^\$/, "");
+  const isDirectMint = isSolanaBase58Address(cleaned);
+  const { timeframe, aggregate, limit } = getOhlcvParams(range);
+
+  // Fast-path: when mint + poolAddress are known, fire ALL CoinGecko Pro endpoints in ONE parallel wave
+  const fastMint = isDirectMint ? cleaned : WELL_KNOWN_SYMBOLS[cleaned.toUpperCase()];
+  const fastPool = hintPoolAddress && isSolanaBase58Address(hintPoolAddress) ? hintPoolAddress : null;
+
+  let token: MarketToken | undefined;
+  let ohlcvPromise: Promise<{ data?: { attributes?: { ohlcv_list?: number[][] } } }> | null = null;
+  let holdersPromise: Promise<{ data?: { attributes?: { holders?: Array<Record<string, unknown>> } } }> | null = null;
+  let holdersChartPromise: Promise<{ data?: { attributes?: { token_holders_list?: Array<[string, number]> } } }> | null = null;
+  let topTradersPromise: Promise<{ data?: { attributes?: { traders?: Array<Record<string, unknown>> } } }> | null = null;
+  let tradesPromise: Promise<{ data?: Array<{ attributes?: Record<string, unknown> }> }> | null = null;
+  let infoPromise: Promise<{ data?: { attributes?: Record<string, unknown> } }> | null = null;
+  const solInsightsPromise = cgFetch<Array<Record<string, unknown>>>(
+    `/insights?coin_id=solana&per_page=2`,
+    180_000
+  );
+
+  if (fastMint && fastPool) {
+    ohlcvPromise = cgFetch(
+      `/onchain/networks/solana/pools/${fastPool}/ohlcv/${timeframe}?aggregate=${aggregate}&limit=${limit}`,
+      30_000
+    );
+    holdersPromise = cgFetch(
+      `/onchain/networks/solana/tokens/${fastMint}/top_holders?holders=10`,
+      120_000
+    );
+    holdersChartPromise = cgFetch(
+      `/onchain/networks/solana/tokens/${fastMint}/holders_chart?days=7`,
+      120_000
+    );
+    topTradersPromise = cgFetch(
+      `/onchain/networks/solana/tokens/${fastMint}/top_traders?traders=5`,
+      120_000
+    );
+    tradesPromise = cgFetch(
+      `/onchain/networks/solana/pools/${fastPool}/trades?trade_volume_in_usd_greater_than=250`,
+      20_000
+    );
+    infoPromise = cgFetch(`/onchain/networks/solana/tokens/${fastMint}/info`, 300_000);
+  }
+
   const candidates = await searchSolanaTokens(rawQuery);
-  const token = candidates[0];
+  token = candidates[0];
   if (!token) {
     throw new Error(`Token not found on Solana: ${rawQuery}`);
   }
 
-  const { timeframe, aggregate, limit } = getOhlcvParams(range);
-
-  const [ohlcvRes, holdersRes, holdersChartRes, topTradersRes, tradesRes, infoRes] =
+  const [ohlcvRes, holdersRes, holdersChartRes, topTradersRes, tradesRes, infoRes, solInsightsRes] =
     await Promise.allSettled([
-      cgFetch<{ data?: { attributes?: { ohlcv_list?: number[][] } } }>(
-        `/onchain/networks/solana/pools/${token.poolAddress}/ohlcv/${timeframe}?aggregate=${aggregate}&limit=${limit}`,
-        30_000
-      ),
-      cgFetch<{
-        data?: { attributes?: { holders?: Array<Record<string, unknown>> } };
-      }>(`/onchain/networks/solana/tokens/${token.mint}/top_holders?holders=10`, 120_000),
-      cgFetch<{
-        data?: { attributes?: { token_holders_list?: Array<[string, number]> } };
-      }>(`/onchain/networks/solana/tokens/${token.mint}/holders_chart?days=7`, 120_000),
-      cgFetch<{
-        data?: { attributes?: { traders?: Array<Record<string, unknown>> } };
-      }>(`/onchain/networks/solana/tokens/${token.mint}/top_traders?traders=5`, 120_000),
-      cgFetch<{
-        data?: Array<{ attributes?: Record<string, unknown> }>;
-      }>(
-        `/onchain/networks/solana/pools/${token.poolAddress}/trades?trade_volume_in_usd_greater_than=250`,
-        20_000
-      ),
-      cgFetch<{
-        data?: { attributes?: Record<string, unknown> };
-      }>(`/onchain/networks/solana/tokens/${token.mint}/info`, 300_000),
+      ohlcvPromise ??
+        cgFetch<{ data?: { attributes?: { ohlcv_list?: number[][] } } }>(
+          `/onchain/networks/solana/pools/${token.poolAddress}/ohlcv/${timeframe}?aggregate=${aggregate}&limit=${limit}`,
+          30_000
+        ),
+      holdersPromise ??
+        cgFetch<{
+          data?: { attributes?: { holders?: Array<Record<string, unknown>> } };
+        }>(`/onchain/networks/solana/tokens/${token.mint}/top_holders?holders=10`, 120_000),
+      holdersChartPromise ??
+        cgFetch<{
+          data?: { attributes?: { token_holders_list?: Array<[string, number]> } };
+        }>(`/onchain/networks/solana/tokens/${token.mint}/holders_chart?days=7`, 120_000),
+      topTradersPromise ??
+        cgFetch<{
+          data?: { attributes?: { traders?: Array<Record<string, unknown>> } };
+        }>(`/onchain/networks/solana/tokens/${token.mint}/top_traders?traders=5`, 120_000),
+      tradesPromise ??
+        cgFetch<{
+          data?: Array<{ attributes?: Record<string, unknown> }>;
+        }>(
+          `/onchain/networks/solana/pools/${token.poolAddress}/trades?trade_volume_in_usd_greater_than=250`,
+          20_000
+        ),
+      infoPromise ??
+        cgFetch<{
+          data?: { attributes?: Record<string, unknown> };
+        }>(`/onchain/networks/solana/tokens/${token.mint}/info`, 300_000),
+      solInsightsPromise,
     ]);
 
   // Enrich token metadata from /info if available
@@ -548,12 +620,12 @@ export async function fetchTokenDetail(
     }
   }
 
-  // CoinGecko Pro /insights (try token coin_id first, then Solana ecosystem insights)
+  // CoinGecko Pro /insights (reuse already-fetched Solana insights to avoid extra sequential hop)
   const insights: TokenInsight[] = [];
-  const fetchInsightsFor = async (coinId: string, isTokenSpecific: boolean) => {
+  if (token.coingeckoCoinId && token.coingeckoCoinId !== "solana") {
     try {
       const raw = await cgFetch<Array<Record<string, unknown>>>(
-        `/insights?coin_id=${encodeURIComponent(coinId)}&per_page=3`,
+        `/insights?coin_id=${encodeURIComponent(token.coingeckoCoinId)}&per_page=2`,
         180_000
       );
       if (Array.isArray(raw)) {
@@ -565,21 +637,28 @@ export async function fetchTokenDetail(
               title,
               description,
               postedAt: String(row.posted_at ?? ""),
-              isTokenSpecific,
+              isTokenSpecific: true,
             });
           }
         }
       }
     } catch {
-      // Optional insight enrichment
+      // Optional token-specific insight
     }
-  };
-
-  if (token.coingeckoCoinId) {
-    await fetchInsightsFor(token.coingeckoCoinId, true);
   }
-  if (insights.length === 0) {
-    await fetchInsightsFor("solana", false);
+  if (insights.length === 0 && solInsightsRes.status === "fulfilled" && Array.isArray(solInsightsRes.value)) {
+    for (const row of solInsightsRes.value.slice(0, 2)) {
+      const title = String(row.title ?? "").trim();
+      const description = String(row.description ?? "").trim();
+      if (title) {
+        insights.push({
+          title,
+          description,
+          postedAt: String(row.posted_at ?? ""),
+          isTokenSpecific: false,
+        });
+      }
+    }
   }
 
   return {
