@@ -50,6 +50,7 @@ import sh.kakarot.trenchr.domain.WalletHolding
 import sh.kakarot.trenchr.domain.WalletPortfolio
 import sh.kakarot.trenchr.domain.WidgetWatchSnapshot
 import sh.kakarot.trenchr.util.Haptics
+import sh.kakarot.trenchr.util.MwaKeepAliveService
 import sh.kakarot.trenchr.util.SilentOcrEngine
 import sh.kakarot.trenchr.widget.TrenchrWatchWidget
 import sh.kakarot.trenchr.worker.AlertCheckWorker
@@ -747,7 +748,9 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
             )
         }
         try {
-            val auth = seekerConnect.authorization.value ?: seekerConnect.connect(host)
+            val auth = seekerConnect.authorization.value ?: withMwaKeepAlive {
+                seekerConnect.connect(host)
+            }
             val payer = auth.accounts.firstOrNull()?.address
                 ?: throw IllegalStateException("No wallet authorized")
 
@@ -758,7 +761,9 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
             val txBytes = Base64.decode(swapTxBase64, Base64.DEFAULT)
 
             _uiState.update { it.copy(swapStatus = "Approve swap in wallet...") }
-            val sigBytes = seekerConnect.signAndSendTransactions(host, listOf(txBytes)).single()
+            val sigBytes = withMwaKeepAlive {
+                seekerConnect.signAndSendTransactions(host, listOf(txBytes)).single()
+            }
             val sigBase58 = Base58.encodeToString(sigBytes)
 
             Haptics.confirm(getApplication())
@@ -915,10 +920,20 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
 
     // ---- Wallet, Portfolio PnL, .skr & Seeker Genesis Token ----
 
+    private suspend inline fun <T> withMwaKeepAlive(block: () -> T): T {
+        val app = getApplication<Application>()
+        MwaKeepAliveService.start(app)
+        return try {
+            block()
+        } finally {
+            MwaKeepAliveService.stop(app)
+        }
+    }
+
     fun connectWallet(host: ComponentActivity) = host.lifecycleScope.launch {
         _uiState.update { it.copy(isWalletBusy = true, walletError = null, walletNotice = null) }
         try {
-            seekerConnect.connect(host)
+            withMwaKeepAlive { seekerConnect.connect(host) }
         } catch (e: SeekerConnectException) {
             if (e.code.name != "CANCELLED") {
                 _uiState.update { it.copy(walletError = "Wallet connection failed (${e.code})") }
@@ -995,7 +1010,7 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
                 issuedAt = challenge.issuedAt,
                 expirationTime = challenge.expirationTime,
             )
-            val signed = seekerConnect.signIn(host, payload)
+            val signed = withMwaKeepAlive { seekerConnect.signIn(host, payload) }
             val result = api.verifySiwsAndSgt(
                 address = signed.address,
                 nonce = challenge.nonce,

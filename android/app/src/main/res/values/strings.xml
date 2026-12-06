@@ -2,4 +2,11 @@
     <string name="app_name">Trenchr</string>
     <string name="widget_name">Trenchr Watch</string>
     <string name="widget_description">Live price and 24h move for your top watched Solana token.</string>
+    <string name="asset_statements" translatable="false">[{
+        \"relation\": [\"delegate_permission/common.handle_all_urls\"],
+        \"target\": {
+            \"namespace\": \"web\",
+            \"site\": \"https://trenchr-gamma.vercel.app\"
+        }
+    }]</string>
 </resources>

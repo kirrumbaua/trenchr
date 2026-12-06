@@ -5,6 +5,7 @@ import {
   reconstructSparkline,
 } from "@/lib/coingecko";
 import { consumeChallengeToken, issueSiwsChallenge } from "@/lib/siws";
+import { GET as getAssetLinks } from "@/app/api/assetlinks/route";
 
 describe("coingecko parsers & sparkline", () => {
   it("validates Solana base58 mint and wallet addresses", () => {
@@ -95,5 +96,16 @@ describe("SIWS nonce challenge & replay protection", () => {
     expect(() =>
       consumeChallengeToken(`${challenge.token}tamper`, challenge.payload.nonce)
     ).toThrow(/signature/i);
+  });
+});
+
+describe("Digital Asset Links strict MIME type", () => {
+  it("serves exact application/json without charset suffix for Solana Mobile URISourceVerifier", async () => {
+    const res = getAssetLinks();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("application/json");
+    const body = await res.json();
+    expect(body[0].target.package_name).toBe("sh.kakarot.trenchr");
+    expect(body[0].target.sha256_cert_fingerprints[0]).toMatch(/^80:DC:8A:56:/);
   });
 });
