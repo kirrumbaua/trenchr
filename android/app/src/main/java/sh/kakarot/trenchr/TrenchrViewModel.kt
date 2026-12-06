@@ -17,8 +17,12 @@ import com.solanamobile.seekerconnect.SeekerSignInPayload
 import com.solanamobile.seekerconnect.android.MwaSeekerLink
 import com.solanamobile.seekerconnect.android.SharedPreferencesAuthorizationCache
 import com.solanamobile.seekerconnect.compose.SeekerConnectDialogState
+import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.pow
 import kotlin.math.roundToLong
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,15 +33,18 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import sh.kakarot.trenchr.data.AlertStore
+import sh.kakarot.trenchr.data.MarketCacheStore
 import sh.kakarot.trenchr.data.TrenchrApiClient
 import sh.kakarot.trenchr.domain.AlertEvaluator
 import sh.kakarot.trenchr.domain.AlertType
 import sh.kakarot.trenchr.domain.ChartRange
+import sh.kakarot.trenchr.domain.ClipboardCandidate
 import sh.kakarot.trenchr.domain.MarketTab
 import sh.kakarot.trenchr.domain.MarketToken
 import sh.kakarot.trenchr.domain.PriceAlert
 import sh.kakarot.trenchr.domain.ShareExtractor
 import sh.kakarot.trenchr.domain.SwapQuote
+import sh.kakarot.trenchr.domain.SwapSide
 import sh.kakarot.trenchr.domain.TokenDetail
 import sh.kakarot.trenchr.domain.WalletHolding
 import sh.kakarot.trenchr.domain.WalletPortfolio
@@ -63,6 +70,7 @@ data class TrenchrUiState(
     val searchQuery: String = "",
     val searchResults: List<MarketToken> = emptyList(),
     val isSearching: Boolean = false,
+    val clipboardCandidate: ClipboardCandidate? = null,
     // Token Detail
     val showTokenDetail: Boolean = false,
     val activeTokenQuery: String? = null,
@@ -71,15 +79,21 @@ data class TrenchrUiState(
     val isLoadingDetail: Boolean = false,
     val detailError: String? = null,
     val pinnedWidgetMint: String? = null,
-    // Swap Sheet
+    // Swap Sheet (Full Buy | Sell)
     val showSwapSheet: Boolean = false,
-    val swapSolAmount: String = "0.5",
+    val swapSide: SwapSide = SwapSide.BUY,
+    val swapAmountText: String = "0.5",
     val swapSlippageBps: Int = 50,
     val swapQuote: SwapQuote? = null,
     val isQuotingSwap: Boolean = false,
     val isSubmittingSwap: Boolean = false,
     val swapStatus: String? = null,
     val swapError: String? = null,
+    // Smart-Money Trader Wallet X-Ray Sheet
+    val xrayWalletAddress: String? = null,
+    val xrayPortfolio: WalletPortfolio? = null,
+    val isLoadingXRay: Boolean = false,
+    val xrayError: String? = null,
     // Alerts
     val showAlertSheet: Boolean = false,
     val alerts: List<PriceAlert> = emptyList(),
@@ -102,11 +116,23 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
 
     private val api = TrenchrApiClient()
     private val alertStore = AlertStore(application)
+    private val marketCache = MarketCacheStore(application)
+
+    // In-memory Stale-While-Revalidate (SWR) caches for 0ms tab/token revisits
+    private val memMarkets = ConcurrentHashMap<MarketTab, List<MarketToken>>()
+    private val memDetails = ConcurrentHashMap<String, Pair<Long, TokenDetail>>()
+    private val memWallets = ConcurrentHashMap<String, Pair<Long, WalletPortfolio>>()
+    private var dismissedClipboardMint: String? = null
 
     private var seekerConnect = buildSeekerConnect("mainnet")
 
+    private val initialTrending = marketCache.loadTab(MarketTab.TRENDING).also {
+        if (it.isNotEmpty()) memMarkets[MarketTab.TRENDING] = it
+    }
+
     private val _uiState = MutableStateFlow(
         TrenchrUiState(
+            marketTokens = initialTrending,
             alerts = alertStore.loadAlerts(),
             pinnedWidgetMint = alertStore.loadWidgetSnapshot()?.mint,
         )
@@ -116,6 +142,7 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
     private var searchJob: Job? = null
     private var quoteJob: Job? = null
     private var detailJob: Job? = null
+    private var xrayJob: Job? = null
     private var authCollectorJob: Job? = null
 
     init {
@@ -123,7 +150,20 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
         AlertCheckWorker.schedulePeriodic(application)
         observeWalletAuth()
         viewModelScope.launch { seekerConnect.restore() }
+
+        // Hydrate cached Volume & Gainers from disk immediately
+        viewModelScope.launch(Dispatchers.IO) {
+            MarketTab.entries.forEach { tab ->
+                if (!memMarkets.containsKey(tab)) {
+                    val cached = marketCache.loadTab(tab)
+                    if (cached.isNotEmpty()) memMarkets[tab] = cached
+                }
+            }
+        }
+
+        // Load active tab live + speculatively prefetch sibling tabs so switching is 0ms
         loadMarkets(MarketTab.TRENDING)
+        prefetchOtherMarketTabs()
     }
 
     private fun buildSeekerConnect(cluster: String): SeekerConnect<ComponentActivity> {
@@ -164,6 +204,26 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
             .launchIn(viewModelScope)
     }
 
+    fun inspectClipboardText(rawText: String?) {
+        val candidate = ShareExtractor.extractClipboardMint(rawText) ?: return
+        if (candidate.mint == dismissedClipboardMint) return
+        if (_uiState.value.activeTokenDetail?.token?.mint == candidate.mint && _uiState.value.showTokenDetail) return
+        _uiState.update { it.copy(clipboardCandidate = candidate) }
+    }
+
+    fun openClipboardCandidate() {
+        val candidate = _uiState.value.clipboardCandidate ?: return
+        dismissedClipboardMint = candidate.mint
+        _uiState.update { it.copy(clipboardCandidate = null) }
+        openTokenByQuery(candidate.mint)
+    }
+
+    fun dismissClipboardCandidate() {
+        val candidate = _uiState.value.clipboardCandidate
+        if (candidate != null) dismissedClipboardMint = candidate.mint
+        _uiState.update { it.copy(clipboardCandidate = null) }
+    }
+
     fun selectNavTab(tab: TrenchrTab) {
         _uiState.update { it.copy(activeNavTab = tab) }
         if (tab == TrenchrTab.WALLET) {
@@ -172,7 +232,13 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun selectMarketTab(tab: MarketTab) {
-        _uiState.update { it.copy(activeMarketTab = tab) }
+        val cached = memMarkets[tab].orEmpty()
+        _uiState.update {
+            it.copy(
+                activeMarketTab = tab,
+                marketTokens = if (cached.isNotEmpty()) cached else it.marketTokens,
+            )
+        }
         loadMarkets(tab)
     }
 
@@ -180,29 +246,59 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
         loadMarkets(_uiState.value.activeMarketTab)
     }
 
+    private fun prefetchOtherMarketTabs() {
+        viewModelScope.launch(Dispatchers.IO) {
+            delay(500)
+            listOf(MarketTab.VOLUME, MarketTab.GAINERS).forEach { tab ->
+                launch {
+                    runCatching { api.fetchMarkets(tab) }.onSuccess { list ->
+                        if (list.isNotEmpty()) {
+                            memMarkets[tab] = list
+                            marketCache.saveTab(tab, list)
+                            if (_uiState.value.activeMarketTab == tab) {
+                                _uiState.update { it.copy(marketTokens = list, isLoadingMarkets = false) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private fun loadMarkets(tab: MarketTab) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingMarkets = true, marketsError = null) }
             runCatching { api.fetchMarkets(tab) }
                 .onSuccess { list ->
-                    _uiState.update {
-                        it.copy(
-                            marketTokens = list,
-                            isLoadingMarkets = false,
-                            marketsError = null,
-                        )
+                    if (list.isNotEmpty()) {
+                        memMarkets[tab] = list
+                        viewModelScope.launch(Dispatchers.IO) { marketCache.saveTab(tab, list) }
                     }
-                    // Seed home-screen widget with top trending runner if none pinned yet
+                    if (_uiState.value.activeMarketTab == tab) {
+                        _uiState.update {
+                            it.copy(
+                                marketTokens = list,
+                                isLoadingMarkets = false,
+                                marketsError = null,
+                            )
+                        }
+                    }
                     if (alertStore.loadWidgetSnapshot() == null && list.isNotEmpty()) {
                         pinTokenToWidget(list.first(), silent = true)
                     }
                 }
                 .onFailure { err ->
-                    _uiState.update {
-                        it.copy(
-                            isLoadingMarkets = false,
-                            marketsError = err.message ?: "Failed to load Solana markets",
-                        )
+                    if (_uiState.value.activeMarketTab == tab) {
+                        _uiState.update {
+                            it.copy(
+                                isLoadingMarkets = false,
+                                marketsError = if (it.marketTokens.isEmpty()) {
+                                    err.message ?: "Failed to load Solana markets"
+                                } else {
+                                    null
+                                },
+                            )
+                        }
                     }
                 }
         }
@@ -216,7 +312,7 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         searchJob = viewModelScope.launch {
-            delay(320)
+            delay(280)
             executeSearch(query)
         }
     }
@@ -245,13 +341,18 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun openToken(token: MarketToken) {
+        val range = _uiState.value.selectedChartRange
+        val cacheKey = "${token.mint}_${range.label}"
+        val cachedDetail = memDetails[cacheKey]?.second
+
+        // Instant optimistic navigation: show known token header + cached detail immediately in 0ms
         _uiState.update {
             it.copy(
                 showTokenDetail = true,
                 activeTokenQuery = token.mint,
-                activeTokenDetail = TokenDetail(
+                activeTokenDetail = cachedDetail ?: TokenDetail(
                     token = token,
-                    range = it.selectedChartRange,
+                    range = range,
                     candles = emptyList(),
                     top10HolderPct = null,
                     topHolders = emptyList(),
@@ -266,29 +367,53 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
                 detailError = null,
                 showSwapSheet = false,
                 showAlertSheet = false,
+                xrayWalletAddress = null,
             )
         }
-        fetchTokenDetail(token.mint, _uiState.value.selectedChartRange)
+        fetchTokenDetail(
+            query = token.mint,
+            range = range,
+            poolHint = token.poolAddress,
+        )
     }
 
-    fun openTokenByQuery(query: String, openSwapImmediately: Boolean = false) {
+    fun openTokenByQuery(
+        query: String,
+        openSwapSideAfterLoad: SwapSide? = null,
+    ) {
         val cleaned = query.trim()
         if (cleaned.isBlank()) return
+        val range = _uiState.value.selectedChartRange
+        val cachedDetail = memDetails["${cleaned}_${range.label}"]?.second
+
         _uiState.update {
             it.copy(
                 showTokenDetail = true,
                 activeTokenQuery = cleaned,
-                activeTokenDetail = null,
+                activeTokenDetail = cachedDetail,
                 detailError = null,
                 showSwapSheet = false,
                 showAlertSheet = false,
+                xrayWalletAddress = null,
             )
         }
-        fetchTokenDetail(cleaned, _uiState.value.selectedChartRange, openSwapAfterLoad = openSwapImmediately)
+        if (cachedDetail != null && openSwapSideAfterLoad != null) {
+            openSwapSheet(openSwapSideAfterLoad)
+        }
+        fetchTokenDetail(
+            query = cleaned,
+            range = range,
+            poolHint = cachedDetail?.token?.poolAddress,
+            openSwapSideAfterLoad = if (cachedDetail == null) openSwapSideAfterLoad else null,
+        )
     }
 
     fun openHolding(holding: WalletHolding) {
         openTokenByQuery(holding.mint)
+    }
+
+    fun sellHolding(holding: WalletHolding) {
+        openTokenByQuery(holding.mint, openSwapSideAfterLoad = SwapSide.SELL)
     }
 
     /** Silent Android Share-Sheet / gallery image scan -> drops directly onto Token Detail. */
@@ -338,11 +463,13 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
     fun closeTokenDetail() {
         detailJob?.cancel()
         quoteJob?.cancel()
+        xrayJob?.cancel()
         _uiState.update {
             it.copy(
                 showTokenDetail = false,
                 showSwapSheet = false,
                 showAlertSheet = false,
+                xrayWalletAddress = null,
                 swapQuote = null,
                 swapStatus = null,
                 swapError = null,
@@ -351,23 +478,35 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun selectChartRange(range: ChartRange) {
-        _uiState.update { it.copy(selectedChartRange = range) }
-        val query = _uiState.value.activeTokenDetail?.token?.mint
+        val mint = _uiState.value.activeTokenDetail?.token?.mint
             ?: _uiState.value.activeTokenQuery
             ?: return
-        fetchTokenDetail(query, range)
+        val cached = memDetails["${mint}_${range.label}"]?.second
+        _uiState.update {
+            it.copy(
+                selectedChartRange = range,
+                activeTokenDetail = cached ?: it.activeTokenDetail,
+            )
+        }
+        fetchTokenDetail(
+            query = mint,
+            range = range,
+            poolHint = _uiState.value.activeTokenDetail?.token?.poolAddress,
+        )
     }
 
     private fun fetchTokenDetail(
         query: String,
         range: ChartRange,
-        openSwapAfterLoad: Boolean = false,
+        poolHint: String? = null,
+        openSwapSideAfterLoad: SwapSide? = null,
     ) {
         detailJob?.cancel()
         detailJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoadingDetail = true, detailError = null) }
-            runCatching { api.fetchTokenDetail(query, range) }
+            runCatching { api.fetchTokenDetail(query, range, poolHint) }
                 .onSuccess { detail ->
+                    memDetails["${detail.token.mint}_${range.label}"] = System.currentTimeMillis() to detail
                     _uiState.update {
                         it.copy(
                             activeTokenQuery = detail.token.mint,
@@ -376,20 +515,80 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
                             detailError = null,
                         )
                     }
-                    if (openSwapAfterLoad) {
-                        openSwapSheet()
+                    if (openSwapSideAfterLoad != null) {
+                        openSwapSheet(openSwapSideAfterLoad)
                     }
                 }
                 .onFailure { err ->
                     _uiState.update {
                         it.copy(
                             isLoadingDetail = false,
-                            detailError = err.message ?: "Unable to load token data",
+                            detailError = if (it.activeTokenDetail == null) {
+                                err.message ?: "Unable to load token data"
+                            } else {
+                                null
+                            },
                         )
                     }
                 }
         }
     }
+
+    // ---- Smart-Money Top-Trader Wallet X-Ray ----
+
+    fun inspectTraderWallet(address: String) {
+        val cleaned = address.trim()
+        if (cleaned.length < 32) return
+        val cached = memWallets[cleaned]?.second
+        _uiState.update {
+            it.copy(
+                xrayWalletAddress = cleaned,
+                xrayPortfolio = cached,
+                isLoadingXRay = true,
+                xrayError = null,
+            )
+        }
+        xrayJob?.cancel()
+        xrayJob = viewModelScope.launch {
+            runCatching { api.fetchWalletPortfolio(cleaned) }
+                .onSuccess { portfolio ->
+                    memWallets[cleaned] = System.currentTimeMillis() to portfolio
+                    _uiState.update {
+                        it.copy(
+                            xrayPortfolio = portfolio,
+                            isLoadingXRay = false,
+                            xrayError = null,
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isLoadingXRay = false,
+                            xrayError = err.message ?: "Could not load trader portfolio",
+                        )
+                    }
+                }
+        }
+    }
+
+    fun dismissTraderXRay() {
+        xrayJob?.cancel()
+        _uiState.update {
+            it.copy(
+                xrayWalletAddress = null,
+                isLoadingXRay = false,
+                xrayError = null,
+            )
+        }
+    }
+
+    fun selectXRayHolding(holding: WalletHolding) {
+        dismissTraderXRay()
+        openTokenByQuery(holding.mint)
+    }
+
+    // ---- Widget Pinning (Optimistic UI) ----
 
     fun togglePinWidget() {
         val token = _uiState.value.activeTokenDetail?.token ?: return
@@ -398,36 +597,74 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
 
     private fun pinTokenToWidget(token: MarketToken, silent: Boolean) {
         val app = getApplication<Application>()
-        alertStore.saveWidgetSnapshot(
-            WidgetWatchSnapshot(
-                mint = token.mint,
-                symbol = token.symbol,
-                name = token.name,
-                priceUsd = token.priceUsd,
-                priceChange24h = token.priceChange24h,
-                updatedAtMs = System.currentTimeMillis(),
-            )
-        )
+        // Optimistic UI update immediately
         _uiState.update { it.copy(pinnedWidgetMint = token.mint) }
         if (!silent) Haptics.confirm(app)
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
+            alertStore.saveWidgetSnapshot(
+                WidgetWatchSnapshot(
+                    mint = token.mint,
+                    symbol = token.symbol,
+                    name = token.name,
+                    priceUsd = token.priceUsd,
+                    priceChange24h = token.priceChange24h,
+                    updatedAtMs = System.currentTimeMillis(),
+                )
+            )
             runCatching { TrenchrWatchWidget().updateAll(app) }
         }
     }
 
-    // ---- Swap Sheet & Jupiter v1 + MWA Execution ----
+    // ---- Full Buy | Sell Swap Sheet & Jupiter v1 + MWA Execution ----
 
-    fun openSwapSheet() {
-        val isBuyingSol = _uiState.value.activeTokenDetail?.token?.mint == SOL_MINT
+    fun openSwapSheet(side: SwapSide = SwapSide.BUY) {
+        val token = _uiState.value.activeTokenDetail?.token
+        val defaultAmt = computeDefaultSwapAmount(token, side)
         _uiState.update {
             it.copy(
                 showSwapSheet = true,
-                swapSolAmount = if (isBuyingSol) "50" else "0.5",
+                swapSide = side,
+                swapAmountText = defaultAmt,
+                swapQuote = null,
                 swapStatus = null,
                 swapError = null,
             )
         }
         requestSwapQuote()
+    }
+
+    fun selectSwapSide(side: SwapSide) {
+        if (side == _uiState.value.swapSide) return
+        val token = _uiState.value.activeTokenDetail?.token
+        val defaultAmt = computeDefaultSwapAmount(token, side)
+        _uiState.update {
+            it.copy(
+                swapSide = side,
+                swapAmountText = defaultAmt,
+                swapQuote = null,
+                swapStatus = null,
+                swapError = null,
+            )
+        }
+        requestSwapQuote()
+    }
+
+    private fun computeDefaultSwapAmount(token: MarketToken?, side: SwapSide): String {
+        if (token == null) return "0.5"
+        if (side == SwapSide.BUY) {
+            return if (token.mint == SOL_MINT) "50" else "0.5"
+        }
+        val held = _uiState.value.walletPortfolio?.holdings?.firstOrNull { it.mint == token.mint }?.balance
+        return if (held != null && held > 0.0) {
+            val half = held * 0.5
+            when {
+                half >= 100.0 -> String.format(Locale.US, "%.2f", half)
+                half >= 1.0 -> String.format(Locale.US, "%.4f", half)
+                else -> String.format(Locale.US, "%.6f", half)
+            }
+        } else {
+            ""
+        }
     }
 
     fun dismissSwapSheet() {
@@ -441,8 +678,8 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun onSwapSolAmountChange(amount: String) {
-        _uiState.update { it.copy(swapSolAmount = amount, swapError = null, swapStatus = null) }
+    fun onSwapAmountChange(amount: String) {
+        _uiState.update { it.copy(swapAmountText = amount, swapError = null, swapStatus = null) }
         requestSwapQuote()
     }
 
@@ -453,29 +690,37 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
 
     private fun requestSwapQuote() {
         val token = _uiState.value.activeTokenDetail?.token ?: return
-        val solAmount = _uiState.value.swapSolAmount.toDoubleOrNull()
+        val side = _uiState.value.swapSide
+        val uiAmount = _uiState.value.swapAmountText.toDoubleOrNull()
         quoteJob?.cancel()
-        if (solAmount == null || solAmount <= 0.0) {
+        if (uiAmount == null || uiAmount <= 0.0) {
             _uiState.update { it.copy(swapQuote = null, isQuotingSwap = false) }
             return
         }
-        val lamports = (solAmount * 1_000_000_000.0).roundToLong().coerceAtLeast(1L)
-        val inputMint = if (token.mint == SOL_MINT) USDC_MINT else SOL_MINT
-        val amountUnits = if (inputMint == USDC_MINT) {
-            (solAmount * 1_000_000.0).roundToLong().toString()
-        } else {
-            lamports.toString()
-        }
+
+        val isSolToken = token.mint == SOL_MINT
+        val quoteMint = if (isSolToken) USDC_MINT else SOL_MINT
+        val quoteDecimals = if (isSolToken) 6 else 9
+
+        val inputMint = if (side == SwapSide.BUY) quoteMint else token.mint
+        val outputMint = if (side == SwapSide.BUY) token.mint else quoteMint
+        val inputDecimals = if (side == SwapSide.BUY) quoteDecimals else token.decimals
+
+        val rawUnits = (uiAmount * 10.0.pow(inputDecimals.coerceIn(0, 12).toDouble()))
+            .roundToLong()
+            .coerceAtLeast(1L)
+            .toString()
+
         val slippage = _uiState.value.swapSlippageBps
 
         quoteJob = viewModelScope.launch {
-            delay(250)
+            delay(220)
             _uiState.update { it.copy(isQuotingSwap = true, swapError = null) }
             runCatching {
                 api.fetchSwapQuote(
                     inputMint = inputMint,
-                    outputMint = token.mint,
-                    amountBaseUnits = amountUnits,
+                    outputMint = outputMint,
+                    amountBaseUnits = rawUnits,
                     slippageBps = slippage,
                 )
             }.onSuccess { quote ->
@@ -545,7 +790,7 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    // ---- Alerts & WorkManager ----
+    // ---- 1-Tap AFK Exit Guard + Custom Alerts (Optimistic UI) ----
 
     fun openAlertSheet() {
         _uiState.update { it.copy(showAlertSheet = true) }
@@ -553,6 +798,28 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
 
     fun dismissAlertSheet() {
         _uiState.update { it.copy(showAlertSheet = false) }
+    }
+
+    fun armExitGuard() {
+        val token = _uiState.value.activeTokenDetail?.token ?: return
+        val bundle = AlertEvaluator.buildExitGuardAlerts(token)
+        if (bundle.isEmpty()) return
+
+        // Optimistic UI update immediately
+        val updated = bundle + _uiState.value.alerts
+        _uiState.update {
+            it.copy(
+                alerts = updated,
+                showAlertSheet = false,
+                alertsNotice = "Exit Guard armed for ${token.symbol} (${bundle.size} triggers)",
+            )
+        }
+        Haptics.confirm(getApplication())
+        pinTokenToWidget(token, silent = true)
+        viewModelScope.launch(Dispatchers.IO) {
+            alertStore.saveAlerts(updated)
+            AlertCheckWorker.schedulePeriodic(getApplication())
+        }
     }
 
     fun saveAlert(type: AlertType, targetValue: Double) {
@@ -568,10 +835,6 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
             baselineValue = if (type == AlertType.LIQUIDITY_DROP) token.liquidityUsd else token.priceUsd,
         )
         val updated = listOf(alert) + _uiState.value.alerts
-        alertStore.saveAlerts(updated)
-        pinTokenToWidget(token, silent = true)
-        Haptics.confirm(getApplication())
-        AlertCheckWorker.schedulePeriodic(getApplication())
         _uiState.update {
             it.copy(
                 alerts = updated,
@@ -579,12 +842,18 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
                 alertsNotice = "Alert saved for ${token.symbol}",
             )
         }
+        Haptics.confirm(getApplication())
+        pinTokenToWidget(token, silent = true)
+        viewModelScope.launch(Dispatchers.IO) {
+            alertStore.saveAlerts(updated)
+            AlertCheckWorker.schedulePeriodic(getApplication())
+        }
     }
 
     fun deleteAlert(id: String) {
         val updated = _uiState.value.alerts.filterNot { it.id == id }
-        alertStore.saveAlerts(updated)
         _uiState.update { it.copy(alerts = updated) }
+        viewModelScope.launch(Dispatchers.IO) { alertStore.saveAlerts(updated) }
     }
 
     fun checkAlertsNow() {
@@ -691,6 +960,7 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
             _uiState.update { it.copy(isLoadingPortfolio = true, walletError = null) }
             runCatching { api.fetchWalletPortfolio(address) }
                 .onSuccess { p ->
+                    memWallets[address] = System.currentTimeMillis() to p
                     _uiState.update {
                         it.copy(
                             walletPortfolio = p,

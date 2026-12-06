@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import sh.kakarot.trenchr.domain.Formatters
 import sh.kakarot.trenchr.domain.WalletHolding
 import sh.kakarot.trenchr.domain.WalletPortfolio
+import sh.kakarot.trenchr.ui.components.ChevronRightIcon
 import sh.kakarot.trenchr.ui.components.CloseGlyphIcon
 import sh.kakarot.trenchr.ui.components.RefreshGlyphIcon
 import sh.kakarot.trenchr.ui.components.SettingsIcon
@@ -68,6 +69,7 @@ fun WalletScreen(
     onDisconnectWallet: () -> Unit,
     onSelectCluster: (String) -> Unit,
     onHoldingClick: (WalletHolding) -> Unit,
+    onSellHoldingClick: (WalletHolding) -> Unit,
 ) {
     var showSettings by remember { mutableStateOf(false) }
 
@@ -355,10 +357,11 @@ fun WalletScreen(
                         )
                     }
                 } else {
-                    items(holdings, key = { it.mint }) { holding ->
+                    items(holdings, key = { it.mint }, contentType = { "holding" }) { holding ->
                         HoldingRow(
                             holding = holding,
                             onClick = { onHoldingClick(holding) },
+                            onSellClick = { onSellHoldingClick(holding) },
                         )
                         HorizontalDivider(
                             thickness = 0.5.dp,
@@ -511,6 +514,7 @@ private fun PnlMetricCell(
 private fun HoldingRow(
     holding: WalletHolding,
     onClick: () -> Unit,
+    onSellClick: () -> Unit,
 ) {
     val change = holding.priceChange24h
     val deltaColor = when {
@@ -563,6 +567,23 @@ private fun HoldingRow(
                 fontWeight = FontWeight.Medium,
                 fontSize = 12.sp,
                 color = deltaColor,
+            )
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(TrenchrColors.SecondaryButton)
+                .border(0.5.dp, TrenchrColors.Hairline, RoundedCornerShape(8.dp))
+                .clickable(onClick = onSellClick)
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+        ) {
+            Text(
+                text = "Sell",
+                fontFamily = GeistFamily,
+                fontWeight = FontWeight.Medium,
+                fontSize = 11.sp,
+                color = TrenchrColors.White,
             )
         }
     }

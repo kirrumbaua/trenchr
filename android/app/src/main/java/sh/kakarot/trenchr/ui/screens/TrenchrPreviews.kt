@@ -6,11 +6,13 @@ import sh.kakarot.trenchr.TrenchrTab
 import sh.kakarot.trenchr.TrenchrUiState
 import sh.kakarot.trenchr.domain.AlertType
 import sh.kakarot.trenchr.domain.ChartRange
+import sh.kakarot.trenchr.domain.ClipboardCandidate
 import sh.kakarot.trenchr.domain.MarketTab
 import sh.kakarot.trenchr.domain.MarketToken
 import sh.kakarot.trenchr.domain.OhlcvCandle
 import sh.kakarot.trenchr.domain.PriceAlert
 import sh.kakarot.trenchr.domain.SwapQuote
+import sh.kakarot.trenchr.domain.SwapSide
 import sh.kakarot.trenchr.domain.TokenDetail
 import sh.kakarot.trenchr.domain.TokenInsight
 import sh.kakarot.trenchr.domain.TopTrader
@@ -121,22 +123,36 @@ private val sampleCandles = List(32) { i ->
     )
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFF000000, widthDp = 393, heightDp = 852)
+private val samplePortfolio = WalletPortfolio(
+    address = "LdXY1E9bryYGu178L9Pgv6YMUzWriUfC3oWiHB8ZnVK",
+    skrDomain = "kakarot.skr",
+    hasSgt = true,
+    sgtMints = listOf("sgt1"),
+    totalBalanceUsd = 14_820.45,
+    realizedPnlUsd = 3_410.20,
+    unrealizedPnlUsd = 892.15,
+    totalPnlUsd = 4_302.35,
+    holdings = listOf(
+        WalletHolding("So11111111111111111111111111111111111111112", "SOL", "Solana", null, 142.5, 60.12, 8567.10, 4.82, 9),
+        WalletHolding(sampleTokens[0].mint, "PIPPIN", "Pippin", null, 18500.0, 0.2418, 4473.30, 34.18, 6),
+        WalletHolding(sampleTokens[1].mint, "BONK", "Bonk", null, 965_000_000.0, 0.000001843, 1780.05, 14.52, 5),
+    ),
+    updatedAt = "2026-12-06T13:55:00Z",
+)
+
 @Composable
-fun MarketsScreenPreview() {
+private fun PreviewScaffold(state: TrenchrUiState) {
     TrenchrTheme {
         TrenchrAppScaffold(
-            state = TrenchrUiState(
-                activeNavTab = TrenchrTab.MARKETS,
-                activeMarketTab = MarketTab.TRENDING,
-                marketTokens = sampleTokens,
-            ),
+            state = state,
             onSelectNavTab = {},
             onSelectMarketTab = {},
             onSearchQueryChange = {},
             onSubmitSearch = {},
             onClearSearch = {},
             onScanImageClick = {},
+            onOpenClipboardCandidate = {},
+            onDismissClipboardCandidate = {},
             onRefreshMarkets = {},
             onOpenToken = {},
             onOpenTokenQuery = {},
@@ -145,12 +161,17 @@ fun MarketsScreenPreview() {
             onTogglePinWidget = {},
             onOpenSwapSheet = {},
             onDismissSwapSheet = {},
+            onSelectSwapSide = {},
             onSwapAmountChange = {},
             onSelectSlippage = {},
             onExecuteSwap = {},
             onOpenAlertSheet = {},
             onDismissAlertSheet = {},
+            onArmExitGuard = {},
             onSaveAlert = { _, _ -> },
+            onInspectTraderWallet = {},
+            onDismissTraderXRay = {},
+            onSelectXRayHolding = {},
             onCheckAlertsNow = {},
             onDeleteAlert = {},
             onConnectWallet = {},
@@ -159,8 +180,25 @@ fun MarketsScreenPreview() {
             onDisconnectWallet = {},
             onSelectCluster = {},
             onHoldingClick = {},
+            onSellHoldingClick = {},
         )
     }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF000000, widthDp = 393, heightDp = 852)
+@Composable
+fun MarketsScreenPreview() {
+    PreviewScaffold(
+        TrenchrUiState(
+            activeNavTab = TrenchrTab.MARKETS,
+            activeMarketTab = MarketTab.TRENDING,
+            marketTokens = sampleTokens,
+            clipboardCandidate = ClipboardCandidate(
+                mint = "Dfh5DzRgSvvCFDoYc2ciTkMrbDfRKybA4SoFbPmApump",
+                displayLabel = "Dfh5...pump",
+            ),
+        )
+    )
 }
 
 @Preview(showBackground = true, backgroundColor = 0xFF000000, widthDp = 393, heightDp = 852)
@@ -192,6 +230,7 @@ fun TokenDetailScreenPreview() {
                 gtScore = 88.0,
                 updatedAt = "2026-12-06T13:55:00Z",
             ),
+            heldHolding = samplePortfolio.holdings[1],
             selectedRange = ChartRange.H24,
             isLoading = false,
             isPinnedWidget = true,
@@ -199,28 +238,32 @@ fun TokenDetailScreenPreview() {
             onBack = {},
             onSelectRange = {},
             onTogglePinWidget = {},
-            onOpenSwap = {},
+            onOpenSwapBuy = {},
+            onOpenSwapSell = {},
             onOpenAlert = {},
+            onInspectTraderWallet = {},
         )
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFF111113, widthDp = 393, heightDp = 520)
+@Preview(showBackground = true, backgroundColor = 0xFF111113, widthDp = 393, heightDp = 560)
 @Composable
 fun SwapSheetPreview() {
     TrenchrTheme {
         SwapSheetBody(
-            token = sampleTokens[1],
-            solAmountText = "0.5",
+            token = sampleTokens[0],
+            swapSide = SwapSide.SELL,
+            amountText = "9250.00",
+            heldBalance = 18500.0,
             slippageBps = 50,
             quote = SwapQuote(
-                inputMint = "So11111111111111111111111111111111111111112",
-                outputMint = sampleTokens[1].mint,
-                inAmount = "500000000",
-                outAmount = "1634000000000",
-                priceImpactPct = 0.18,
+                inputMint = sampleTokens[0].mint,
+                outputMint = "So11111111111111111111111111111111111111112",
+                inAmount = "9250000000",
+                outAmount = "37180000000",
+                priceImpactPct = 0.22,
                 slippageBps = 50,
-                routeLabels = listOf("Raydium", "Orca"),
+                routeLabels = listOf("Raydium", "Meteora"),
                 rawQuoteJson = "{}",
             ),
             isQuoting = false,
@@ -228,7 +271,8 @@ fun SwapSheetPreview() {
             walletConnected = true,
             statusMessage = null,
             errorMessage = null,
-            onSolAmountChange = {},
+            onSelectSide = {},
+            onAmountChange = {},
             onSelectSlippage = {},
             onExecuteSwap = {},
             onDismiss = {},
@@ -236,64 +280,22 @@ fun SwapSheetPreview() {
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFF000000, widthDp = 393, heightDp = 852)
+@Preview(showBackground = true, backgroundColor = 0xFF111113, widthDp = 393, heightDp = 540)
 @Composable
-fun AlertsScreenPreview() {
+fun WalletXRayPreview() {
     TrenchrTheme {
-        TrenchrAppScaffold(
-            state = TrenchrUiState(
-                activeNavTab = TrenchrTab.ALERTS,
-                alerts = listOf(
-                    PriceAlert(
-                        id = "a1",
-                        mint = sampleTokens[0].mint,
-                        symbol = "PIPPIN",
-                        name = "Pippin",
-                        imageUrl = null,
-                        type = AlertType.TAKE_PROFIT,
-                        targetValue = 0.30,
-                        baselineValue = 0.2418,
-                    ),
-                    PriceAlert(
-                        id = "a2",
-                        mint = sampleTokens[1].mint,
-                        symbol = "BONK",
-                        name = "Bonk",
-                        imageUrl = null,
-                        type = AlertType.LIQUIDITY_DROP,
-                        targetValue = 900_000.0,
-                        baselineValue = 1_314_000.0,
-                    ),
-                ),
+        WalletXRaySheetBody(
+            traderAddress = "9PHm2cYU8DhwBrbRsqqAjhW9uXVrNR1RaLsvo9oGVeaq",
+            portfolio = samplePortfolio.copy(
+                address = "9PHm2cYU8DhwBrbRsqqAjhW9uXVrNR1RaLsvo9oGVeaq",
+                skrDomain = null,
+                totalBalanceUsd = 842_500.0,
+                realizedPnlUsd = 142_800.0,
             ),
-            onSelectNavTab = {},
-            onSelectMarketTab = {},
-            onSearchQueryChange = {},
-            onSubmitSearch = {},
-            onClearSearch = {},
-            onScanImageClick = {},
-            onRefreshMarkets = {},
-            onOpenToken = {},
-            onOpenTokenQuery = {},
-            onCloseTokenDetail = {},
-            onSelectChartRange = {},
-            onTogglePinWidget = {},
-            onOpenSwapSheet = {},
-            onDismissSwapSheet = {},
-            onSwapAmountChange = {},
-            onSelectSlippage = {},
-            onExecuteSwap = {},
-            onOpenAlertSheet = {},
-            onDismissAlertSheet = {},
-            onSaveAlert = { _, _ -> },
-            onCheckAlertsNow = {},
-            onDeleteAlert = {},
-            onConnectWallet = {},
-            onVerifySeeker = {},
-            onRefreshPortfolio = {},
-            onDisconnectWallet = {},
-            onSelectCluster = {},
-            onHoldingClick = {},
+            isLoading = false,
+            errorMessage = null,
+            onSelectHolding = {},
+            onDismiss = {},
         )
     }
 }
@@ -301,58 +303,13 @@ fun AlertsScreenPreview() {
 @Preview(showBackground = true, backgroundColor = 0xFF000000, widthDp = 393, heightDp = 852)
 @Composable
 fun WalletConnectedPreview() {
-    TrenchrTheme {
-        TrenchrAppScaffold(
-            state = TrenchrUiState(
-                activeNavTab = TrenchrTab.WALLET,
-                walletAddress = "LdXY1E9bryYGu178L9Pgv6YMUzWriUfC3oWiHB8ZnVK",
-                skrDomain = "kakarot.skr",
-                hasSgt = true,
-                walletPortfolio = WalletPortfolio(
-                    address = "LdXY1E9bryYGu178L9Pgv6YMUzWriUfC3oWiHB8ZnVK",
-                    skrDomain = "kakarot.skr",
-                    hasSgt = true,
-                    sgtMints = listOf("sgt1"),
-                    totalBalanceUsd = 14_820.45,
-                    realizedPnlUsd = 3_410.20,
-                    unrealizedPnlUsd = 892.15,
-                    totalPnlUsd = 4_302.35,
-                    holdings = listOf(
-                        WalletHolding("So11111111111111111111111111111111111111112", "SOL", "Solana", null, 142.5, 60.12, 8567.10, 4.82, 9),
-                        WalletHolding(sampleTokens[0].mint, "PIPPIN", "Pippin", null, 18500.0, 0.2418, 4473.30, 34.18, 6),
-                        WalletHolding(sampleTokens[1].mint, "BONK", "Bonk", null, 965_000_000.0, 0.000001843, 1780.05, 14.52, 5),
-                    ),
-                    updatedAt = "2026-12-06T13:55:00Z",
-                ),
-            ),
-            onSelectNavTab = {},
-            onSelectMarketTab = {},
-            onSearchQueryChange = {},
-            onSubmitSearch = {},
-            onClearSearch = {},
-            onScanImageClick = {},
-            onRefreshMarkets = {},
-            onOpenToken = {},
-            onOpenTokenQuery = {},
-            onCloseTokenDetail = {},
-            onSelectChartRange = {},
-            onTogglePinWidget = {},
-            onOpenSwapSheet = {},
-            onDismissSwapSheet = {},
-            onSwapAmountChange = {},
-            onSelectSlippage = {},
-            onExecuteSwap = {},
-            onOpenAlertSheet = {},
-            onDismissAlertSheet = {},
-            onSaveAlert = { _, _ -> },
-            onCheckAlertsNow = {},
-            onDeleteAlert = {},
-            onConnectWallet = {},
-            onVerifySeeker = {},
-            onRefreshPortfolio = {},
-            onDisconnectWallet = {},
-            onSelectCluster = {},
-            onHoldingClick = {},
+    PreviewScaffold(
+        TrenchrUiState(
+            activeNavTab = TrenchrTab.WALLET,
+            walletAddress = samplePortfolio.address,
+            skrDomain = samplePortfolio.skrDomain,
+            hasSgt = true,
+            walletPortfolio = samplePortfolio,
         )
-    }
+    )
 }

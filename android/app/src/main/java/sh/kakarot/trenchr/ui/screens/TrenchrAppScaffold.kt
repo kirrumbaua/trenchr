@@ -27,6 +27,7 @@ import sh.kakarot.trenchr.domain.AlertType
 import sh.kakarot.trenchr.domain.ChartRange
 import sh.kakarot.trenchr.domain.MarketTab
 import sh.kakarot.trenchr.domain.MarketToken
+import sh.kakarot.trenchr.domain.SwapSide
 import sh.kakarot.trenchr.domain.WalletHolding
 import sh.kakarot.trenchr.ui.components.AlertsNavIcon
 import sh.kakarot.trenchr.ui.components.MarketsNavIcon
@@ -43,20 +44,27 @@ fun TrenchrAppScaffold(
     onSubmitSearch: () -> Unit,
     onClearSearch: () -> Unit,
     onScanImageClick: () -> Unit,
+    onOpenClipboardCandidate: () -> Unit,
+    onDismissClipboardCandidate: () -> Unit,
     onRefreshMarkets: () -> Unit,
     onOpenToken: (MarketToken) -> Unit,
     onOpenTokenQuery: (String) -> Unit,
     onCloseTokenDetail: () -> Unit,
     onSelectChartRange: (ChartRange) -> Unit,
     onTogglePinWidget: () -> Unit,
-    onOpenSwapSheet: () -> Unit,
+    onOpenSwapSheet: (SwapSide) -> Unit,
     onDismissSwapSheet: () -> Unit,
+    onSelectSwapSide: (SwapSide) -> Unit,
     onSwapAmountChange: (String) -> Unit,
     onSelectSlippage: (Int) -> Unit,
     onExecuteSwap: () -> Unit,
     onOpenAlertSheet: () -> Unit,
     onDismissAlertSheet: () -> Unit,
+    onArmExitGuard: () -> Unit,
     onSaveAlert: (AlertType, Double) -> Unit,
+    onInspectTraderWallet: (String) -> Unit,
+    onDismissTraderXRay: () -> Unit,
+    onSelectXRayHolding: (WalletHolding) -> Unit,
     onCheckAlertsNow: () -> Unit,
     onDeleteAlert: (String) -> Unit,
     onConnectWallet: () -> Unit,
@@ -65,26 +73,38 @@ fun TrenchrAppScaffold(
     onDisconnectWallet: () -> Unit,
     onSelectCluster: (String) -> Unit,
     onHoldingClick: (WalletHolding) -> Unit,
+    onSellHoldingClick: (WalletHolding) -> Unit,
 ) {
     if (state.showTokenDetail) {
+        val activeMint = state.activeTokenDetail?.token?.mint
+        val heldHolding = remember(state.walletPortfolio, activeMint) {
+            if (activeMint == null) null
+            else state.walletPortfolio?.holdings?.firstOrNull { it.mint == activeMint }
+        }
+
         TokenDetailScreen(
             detail = state.activeTokenDetail,
+            heldHolding = heldHolding,
             selectedRange = state.selectedChartRange,
             isLoading = state.isLoadingDetail,
-            isPinnedWidget = state.activeTokenDetail?.token?.mint == state.pinnedWidgetMint,
+            isPinnedWidget = activeMint != null && activeMint == state.pinnedWidgetMint,
             errorMessage = state.detailError,
             onBack = onCloseTokenDetail,
             onSelectRange = onSelectChartRange,
             onTogglePinWidget = onTogglePinWidget,
-            onOpenSwap = onOpenSwapSheet,
+            onOpenSwapBuy = { onOpenSwapSheet(SwapSide.BUY) },
+            onOpenSwapSell = { onOpenSwapSheet(SwapSide.SELL) },
             onOpenAlert = onOpenAlertSheet,
+            onInspectTraderWallet = onInspectTraderWallet,
         )
 
         val detailToken = state.activeTokenDetail?.token
         if (state.showSwapSheet && detailToken != null) {
             SwapModalSheet(
                 token = detailToken,
-                solAmountText = state.swapSolAmount,
+                swapSide = state.swapSide,
+                amountText = state.swapAmountText,
+                heldBalance = heldHolding?.balance,
                 slippageBps = state.swapSlippageBps,
                 quote = state.swapQuote,
                 isQuoting = state.isQuotingSwap,
@@ -92,7 +112,8 @@ fun TrenchrAppScaffold(
                 walletConnected = state.walletAddress != null,
                 statusMessage = state.swapStatus,
                 errorMessage = state.swapError,
-                onSolAmountChange = onSwapAmountChange,
+                onSelectSide = onSelectSwapSide,
+                onAmountChange = onSwapAmountChange,
                 onSelectSlippage = onSelectSlippage,
                 onExecuteSwap = onExecuteSwap,
                 onDismiss = onDismissSwapSheet,
@@ -101,8 +122,19 @@ fun TrenchrAppScaffold(
         if (state.showAlertSheet && detailToken != null) {
             CreateAlertModalSheet(
                 token = detailToken,
+                onArmExitGuard = onArmExitGuard,
                 onSaveAlert = onSaveAlert,
                 onDismiss = onDismissAlertSheet,
+            )
+        }
+        if (state.xrayWalletAddress != null) {
+            WalletXRayModalSheet(
+                traderAddress = state.xrayWalletAddress,
+                portfolio = state.xrayPortfolio,
+                isLoading = state.isLoadingXRay,
+                errorMessage = state.xrayError,
+                onSelectHolding = onSelectXRayHolding,
+                onDismiss = onDismissTraderXRay,
             )
         }
         return
@@ -120,6 +152,7 @@ fun TrenchrAppScaffold(
                     tokens = state.marketTokens,
                     searchQuery = state.searchQuery,
                     searchResults = state.searchResults,
+                    clipboardCandidate = state.clipboardCandidate,
                     isLoading = state.isLoadingMarkets,
                     isSearching = state.isSearching,
                     errorMessage = state.marketsError,
@@ -128,6 +161,8 @@ fun TrenchrAppScaffold(
                     onSubmitSearch = onSubmitSearch,
                     onClearSearch = onClearSearch,
                     onScanImageClick = onScanImageClick,
+                    onOpenClipboardCandidate = onOpenClipboardCandidate,
+                    onDismissClipboardCandidate = onDismissClipboardCandidate,
                     onRefresh = onRefreshMarkets,
                     onTokenClick = onOpenToken,
                 )
@@ -155,11 +190,11 @@ fun TrenchrAppScaffold(
                     onDisconnectWallet = onDisconnectWallet,
                     onSelectCluster = onSelectCluster,
                     onHoldingClick = onHoldingClick,
+                    onSellHoldingClick = onSellHoldingClick,
                 )
             }
         }
 
-        // Custom 56dp pure monochrome bottom bar (ZERO Material 3 green pills)
         TrenchrBottomBar(
             activeTab = state.activeNavTab,
             onSelectTab = onSelectNavTab,

@@ -7,7 +7,7 @@ package sh.kakarot.trenchr.domain
  */
 object ShareExtractor {
     private val urlMintRegex = Regex(
-        """(?:dexscreener\.com/solana|pump\.fun(?:/coin)?|birdeye\.so/token|solscan\.io/token|jup\.ag/swap/[^/]+-)([1-9A-HJ-NP-Za-km-z]{32,44})""",
+        """(?:dexscreener\.com/solana/|pump\.fun/(?:coin/)?|birdeye\.so/token/|solscan\.io/token/|jup\.ag/swap/[^/\s]+-)([1-9A-HJ-NP-Za-km-z]{32,44})""",
         RegexOption.IGNORE_CASE,
     )
     private val base58Regex = Regex("""\b([1-9A-HJ-NP-Za-km-z]{32,44})\b""")
@@ -54,6 +54,28 @@ object ShareExtractor {
             return cleaned.uppercase()
         }
 
+        return null
+    }
+
+    /**
+     * Strict clipboard detector: ONLY fires when the user copied a real Solana contract address
+     * or Solana DEX URL (DexScreener, Pump.fun, Birdeye, Solscan, Jupiter), never on normal prose.
+     */
+    fun extractClipboardMint(rawText: String?): ClipboardCandidate? {
+        val text = rawText?.trim().orEmpty()
+        if (text.length < 32 || text.length > 260) return null
+
+        val urlMint = urlMintRegex.find(text)?.groupValues?.getOrNull(1)
+        if (urlMint != null) {
+            return ClipboardCandidate(mint = urlMint, displayLabel = Formatters.shortAddress(urlMint))
+        }
+
+        if (text.matches(Regex("^[1-9A-HJ-NP-Za-km-z]{32,44}$")) &&
+            text.any { it.isDigit() } &&
+            text.any { it.isLetter() }
+        ) {
+            return ClipboardCandidate(mint = text, displayLabel = Formatters.shortAddress(text))
+        }
         return null
     }
 }

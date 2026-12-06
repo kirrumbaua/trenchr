@@ -12,6 +12,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import sh.kakarot.trenchr.BuildConfig
+import sh.kakarot.trenchr.TrenchrApp
 import sh.kakarot.trenchr.domain.AlertTokenSnapshot
 import sh.kakarot.trenchr.domain.ChartRange
 import sh.kakarot.trenchr.domain.MarketTab
@@ -33,11 +34,7 @@ class TrenchrApiClient(
 ) {
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(25, TimeUnit.SECONDS)
-        .writeTimeout(15, TimeUnit.SECONDS)
-        .build()
+    private val client: OkHttpClient = TrenchrApp.sharedHttpClient
 
     private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
 
@@ -91,8 +88,13 @@ class TrenchrApiClient(
         return parseMarketTokens(obj.optJSONArray("tokens"))
     }
 
-    suspend fun fetchTokenDetail(query: String, range: ChartRange): TokenDetail {
-        val obj = getJson("/api/token?query=${enc(query)}&range=${enc(range.label)}")
+    suspend fun fetchTokenDetail(
+        query: String,
+        range: ChartRange,
+        poolHint: String? = null,
+    ): TokenDetail {
+        val poolParam = if (!poolHint.isNullOrBlank()) "&pool=${enc(poolHint)}" else ""
+        val obj = getJson("/api/token?query=${enc(query)}&range=${enc(range.label)}$poolParam")
         val token = parseMarketToken(obj.getJSONObject("token"))
 
         val candlesArr = obj.optJSONArray("candles")

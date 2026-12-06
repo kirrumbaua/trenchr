@@ -37,11 +37,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import sh.kakarot.trenchr.domain.ClipboardCandidate
 import sh.kakarot.trenchr.domain.Formatters
 import sh.kakarot.trenchr.domain.MarketTab
 import sh.kakarot.trenchr.domain.MarketToken
 import sh.kakarot.trenchr.ui.components.BuySellBar
 import sh.kakarot.trenchr.ui.components.CloseGlyphIcon
+import sh.kakarot.trenchr.ui.components.MarketListSkeleton
 import sh.kakarot.trenchr.ui.components.MiniSparkline
 import sh.kakarot.trenchr.ui.components.RefreshGlyphIcon
 import sh.kakarot.trenchr.ui.components.ScanFrameIcon
@@ -57,6 +59,7 @@ fun MarketsScreen(
     tokens: List<MarketToken>,
     searchQuery: String,
     searchResults: List<MarketToken>,
+    clipboardCandidate: ClipboardCandidate?,
     isLoading: Boolean,
     isSearching: Boolean,
     errorMessage: String?,
@@ -65,6 +68,8 @@ fun MarketsScreen(
     onSubmitSearch: () -> Unit,
     onClearSearch: () -> Unit,
     onScanImageClick: () -> Unit,
+    onOpenClipboardCandidate: () -> Unit,
+    onDismissClipboardCandidate: () -> Unit,
     onRefresh: () -> Unit,
     onTokenClick: (MarketToken) -> Unit,
 ) {
@@ -176,7 +181,64 @@ fun MarketsScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        // Clipboard Solana CA auto-detect pill (instant 1-tap from X / Telegram)
+        if (clipboardCandidate != null && searchQuery.isBlank()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(TrenchrColors.Surface1)
+                    .border(0.5.dp, TrenchrColors.HairlineStrong, RoundedCornerShape(12.dp))
+                    .clickable(onClick = onOpenClipboardCandidate)
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Copied Solana CA",
+                        fontFamily = GeistFamily,
+                        fontSize = 11.sp,
+                        color = TrenchrColors.TextMuted,
+                    )
+                    Text(
+                        text = clipboardCandidate.displayLabel,
+                        fontFamily = GeistFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 13.sp,
+                        color = TrenchrColors.White,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(TrenchrColors.White)
+                        .clickable(onClick = onOpenClipboardCandidate)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = "Open",
+                        fontFamily = GeistFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        color = TrenchrColors.Black,
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onDismissClipboardCandidate),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CloseGlyphIcon(color = TrenchrColors.TextMuted, size = 13.dp)
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
 
         // Filter row (Trending / Volume / Gainers)
         if (searchQuery.isBlank()) {
@@ -214,7 +276,7 @@ fun MarketsScreen(
             Spacer(modifier = Modifier.height(10.dp))
         }
 
-        // Column header
+        // Column header aligned to sparkline + price columns
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -250,13 +312,7 @@ fun MarketsScreen(
 
         when {
             (isLoading || isSearching) && displayed.isEmpty() -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(24.dp),
-                        color = TrenchrColors.White,
-                        strokeWidth = 2.dp,
-                    )
-                }
+                MarketListSkeleton(rowCount = 8)
             }
             errorMessage != null && displayed.isEmpty() -> {
                 Column(
@@ -305,7 +361,11 @@ fun MarketsScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 18.dp),
                 ) {
-                    items(displayed, key = { "${it.mint}_${it.poolAddress}" }) { token ->
+                    items(
+                        items = displayed,
+                        key = { "${it.mint}_${it.poolAddress}" },
+                        contentType = { "token_row" },
+                    ) { token ->
                         MarketTokenRow(
                             token = token,
                             onClick = { onTokenClick(token) },
@@ -316,7 +376,7 @@ fun MarketsScreen(
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
                     }
-                    item {
+                    item(contentType = "footer") {
                         Text(
                             text = "Data via CoinGecko API",
                             fontFamily = GeistFamily,
@@ -358,7 +418,6 @@ private fun MarketTokenRow(
         )
         Spacer(modifier = Modifier.width(12.dp))
 
-        // Left: Symbol + Liquidity + Buy/Sell flow bar
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -397,7 +456,6 @@ private fun MarketTokenRow(
             )
         }
 
-        // Center: Live Sparkline
         MiniSparkline(
             points = token.sparkline,
             isPositive = isPositive,
@@ -407,7 +465,6 @@ private fun MarketTokenRow(
         )
         Spacer(modifier = Modifier.width(12.dp))
 
-        // Right: Exact Price + 24h Move badge
         Column(
             modifier = Modifier.width(88.dp),
             horizontalAlignment = Alignment.End,

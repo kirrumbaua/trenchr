@@ -19,6 +19,16 @@ enum class AlertType(val label: String, val shortLabel: String) {
     LIQUIDITY_DROP("Liquidity drop", "Pool below"),
 }
 
+enum class SwapSide(val label: String) {
+    BUY("Buy"),
+    SELL("Sell"),
+}
+
+data class ClipboardCandidate(
+    val mint: String,
+    val displayLabel: String,
+)
+
 data class MarketToken(
     val mint: String,
     val poolAddress: String,

@@ -1,6 +1,8 @@
 package sh.kakarot.trenchr
 
 import android.Manifest
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -19,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.solanamobile.seekerconnect.compose.SeekerConnectDialogs
+import sh.kakarot.trenchr.domain.SwapSide
 import sh.kakarot.trenchr.ui.screens.TrenchrAppScaffold
 import sh.kakarot.trenchr.ui.theme.TrenchrTheme
 import sh.kakarot.trenchr.worker.NotificationHelper
@@ -66,6 +69,8 @@ class MainActivity : ComponentActivity() {
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
                     },
+                    onOpenClipboardCandidate = viewModel::openClipboardCandidate,
+                    onDismissClipboardCandidate = viewModel::dismissClipboardCandidate,
                     onRefreshMarkets = viewModel::refreshMarkets,
                     onOpenToken = viewModel::openToken,
                     onOpenTokenQuery = { mint -> viewModel.openTokenByQuery(mint) },
@@ -74,7 +79,8 @@ class MainActivity : ComponentActivity() {
                     onTogglePinWidget = viewModel::togglePinWidget,
                     onOpenSwapSheet = viewModel::openSwapSheet,
                     onDismissSwapSheet = viewModel::dismissSwapSheet,
-                    onSwapAmountChange = viewModel::onSwapSolAmountChange,
+                    onSelectSwapSide = viewModel::selectSwapSide,
+                    onSwapAmountChange = viewModel::onSwapAmountChange,
                     onSelectSlippage = viewModel::onSelectSlippage,
                     onExecuteSwap = { viewModel.executeSwap(this) },
                     onOpenAlertSheet = {
@@ -82,7 +88,14 @@ class MainActivity : ComponentActivity() {
                         viewModel.openAlertSheet()
                     },
                     onDismissAlertSheet = viewModel::dismissAlertSheet,
+                    onArmExitGuard = {
+                        requestNotificationsIfNeeded()
+                        viewModel.armExitGuard()
+                    },
                     onSaveAlert = viewModel::saveAlert,
+                    onInspectTraderWallet = viewModel::inspectTraderWallet,
+                    onDismissTraderXRay = viewModel::dismissTraderXRay,
+                    onSelectXRayHolding = viewModel::selectXRayHolding,
                     onCheckAlertsNow = viewModel::checkAlertsNow,
                     onDeleteAlert = viewModel::deleteAlert,
                     onConnectWallet = { viewModel.connectWallet(this) },
@@ -91,9 +104,26 @@ class MainActivity : ComponentActivity() {
                     onDisconnectWallet = viewModel::disconnectWallet,
                     onSelectCluster = viewModel::selectCluster,
                     onHoldingClick = viewModel::openHolding,
+                    onSellHoldingClick = viewModel::sellHolding,
                 )
                 SeekerConnectDialogs(viewModel.dialogs)
             }
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            checkClipboardForSolanaCa()
+        }
+    }
+
+    private fun checkClipboardForSolanaCa() {
+        runCatching {
+            val mgr = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+            if (!mgr.hasPrimaryClip()) return
+            val clipText = mgr.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()
+            viewModel.inspectClipboardText(clipText)
         }
     }
 
@@ -118,11 +148,14 @@ class MainActivity : ComponentActivity() {
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
 
-        // Deep link from triggered push alert or pure-black Home-Screen Widget
+        // Deep link from triggered push alert (opens straight to Sell) or Glance Home-Screen Widget
         val deepMint = intent.getStringExtra(NotificationHelper.EXTRA_OPEN_MINT)
         if (!deepMint.isNullOrBlank()) {
             val openSwap = intent.getBooleanExtra(NotificationHelper.EXTRA_OPEN_SWAP, false)
-            viewModel.openTokenByQuery(deepMint, openSwapImmediately = openSwap)
+            viewModel.openTokenByQuery(
+                deepMint,
+                openSwapSideAfterLoad = if (openSwap) SwapSide.SELL else null,
+            )
             return
         }
 

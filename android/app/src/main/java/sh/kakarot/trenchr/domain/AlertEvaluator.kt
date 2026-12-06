@@ -1,5 +1,7 @@
 package sh.kakarot.trenchr.domain
 
+import java.util.UUID
+
 data class TriggeredAlertEvent(
     val alert: PriceAlert,
     val observedValue: Double,
@@ -8,6 +10,55 @@ data class TriggeredAlertEvent(
 )
 
 object AlertEvaluator {
+    /**
+     * Builds the 1-Tap AFK Exit Guard bundle:
+     * +50% Take Profit, -20% Stop Loss, and -25% Pool Liquidity Rug Guard.
+     */
+    fun buildExitGuardAlerts(token: MarketToken): List<PriceAlert> {
+        val list = mutableListOf<PriceAlert>()
+        if (token.priceUsd > 0.0) {
+            list.add(
+                PriceAlert(
+                    id = UUID.randomUUID().toString(),
+                    mint = token.mint,
+                    symbol = token.symbol,
+                    name = token.name,
+                    imageUrl = token.imageUrl,
+                    type = AlertType.TAKE_PROFIT,
+                    targetValue = token.priceUsd * 1.50,
+                    baselineValue = token.priceUsd,
+                )
+            )
+            list.add(
+                PriceAlert(
+                    id = UUID.randomUUID().toString(),
+                    mint = token.mint,
+                    symbol = token.symbol,
+                    name = token.name,
+                    imageUrl = token.imageUrl,
+                    type = AlertType.STOP_LOSS,
+                    targetValue = token.priceUsd * 0.80,
+                    baselineValue = token.priceUsd,
+                )
+            )
+        }
+        if (token.liquidityUsd > 0.0) {
+            list.add(
+                PriceAlert(
+                    id = UUID.randomUUID().toString(),
+                    mint = token.mint,
+                    symbol = token.symbol,
+                    name = token.name,
+                    imageUrl = token.imageUrl,
+                    type = AlertType.LIQUIDITY_DROP,
+                    targetValue = (token.liquidityUsd * 0.75).coerceAtLeast(1_000.0),
+                    baselineValue = token.liquidityUsd,
+                )
+            )
+        }
+        return list
+    }
+
     fun evaluate(
         alerts: List<PriceAlert>,
         snapshots: Map<String, AlertTokenSnapshot>,

@@ -275,3 +275,18 @@ fun RefreshGlyphIcon(color: Color, size: Dp = 18.dp) {
         drawPath(arrow, color = color, style = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
+
+@Composable
+fun ChevronRightIcon(color: Color, size: Dp = 15.dp) {
+    Canvas(modifier = Modifier.size(size)) {
+        val sw = 1.65.dp.toPx()
+        val w = this.size.width
+        val h = this.size.height
+        val p = Path().apply {
+            moveTo(w * 0.36f, h * 0.24f)
+            lineTo(w * 0.64f, h * 0.50f)
+            lineTo(w * 0.36f, h * 0.76f)
+        }
+        drawPath(p, color = color, style = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}

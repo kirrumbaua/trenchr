@@ -23,7 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,8 +41,11 @@ import androidx.compose.ui.unit.sp
 import sh.kakarot.trenchr.domain.ChartRange
 import sh.kakarot.trenchr.domain.Formatters
 import sh.kakarot.trenchr.domain.TokenDetail
+import sh.kakarot.trenchr.domain.WalletHolding
 import sh.kakarot.trenchr.ui.components.BackArrowIcon
 import sh.kakarot.trenchr.ui.components.BuySellBar
+import sh.kakarot.trenchr.ui.components.ChartShimmerBox
+import sh.kakarot.trenchr.ui.components.ChevronRightIcon
 import sh.kakarot.trenchr.ui.components.InteractiveOhlcvChart
 import sh.kakarot.trenchr.ui.components.PinStarIcon
 import sh.kakarot.trenchr.ui.components.TokenLogo
@@ -52,6 +55,7 @@ import sh.kakarot.trenchr.ui.theme.TrenchrColors
 @Composable
 fun TokenDetailScreen(
     detail: TokenDetail?,
+    heldHolding: WalletHolding?,
     selectedRange: ChartRange,
     isLoading: Boolean,
     isPinnedWidget: Boolean,
@@ -59,8 +63,10 @@ fun TokenDetailScreen(
     onBack: () -> Unit,
     onSelectRange: (ChartRange) -> Unit,
     onTogglePinWidget: () -> Unit,
-    onOpenSwap: () -> Unit,
+    onOpenSwapBuy: () -> Unit,
+    onOpenSwapSell: () -> Unit,
     onOpenAlert: () -> Unit,
+    onInspectTraderWallet: (String) -> Unit,
 ) {
     var scrubIndex by remember(detail?.token?.mint, selectedRange) { mutableStateOf<Int?>(null) }
     val scrollState = rememberScrollState()
@@ -133,18 +139,15 @@ fun TokenDetailScreen(
         }
 
         if (detail == null) {
-            Box(
+            Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
-                contentAlignment = Alignment.Center,
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(24.dp),
-                        color = TrenchrColors.White,
-                        strokeWidth = 2.dp,
-                    )
+                    ChartShimmerBox()
                 } else {
                     Text(
                         text = errorMessage ?: "Unable to load token data",
@@ -215,7 +218,7 @@ fun TokenDetailScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
             // Interactive OHLCV Canvas Chart with haptic finger-scrubbing
             Box(
@@ -230,6 +233,8 @@ fun TokenDetailScreen(
                         scrubIndex = scrubIndex,
                         onScrubChange = { scrubIndex = it },
                     )
+                } else if (isLoading) {
+                    ChartShimmerBox()
                 } else {
                     Box(
                         modifier = Modifier
@@ -237,29 +242,21 @@ fun TokenDetailScreen(
                             .height(216.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (isLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                color = TrenchrColors.White,
-                                strokeWidth = 1.8.dp,
-                            )
-                        } else {
-                            Text(
-                                text = "Price history unavailable for this pool",
-                                fontFamily = GeistFamily,
-                                fontSize = 13.sp,
-                                color = TrenchrColors.TextMuted,
-                            )
-                        }
+                        Text(
+                            text = "Price history unavailable for this pool",
+                            fontFamily = GeistFamily,
+                            fontSize = 13.sp,
+                            color = TrenchrColors.TextMuted,
+                        )
                     }
                 }
             }
 
-            // Crisp monochrome range selector
+            // Range selector
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 ChartRange.entries.forEach { range ->
@@ -289,7 +286,100 @@ fun TokenDetailScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            // 2-Second 3-Signal Entry Read strip (Liquidity / Top 10 / Buy Flow)
+            val buyPct = (token.buyRatio * 100).toInt().coerceIn(0, 100)
+            val liqDot = when {
+                token.liquidityUsd >= 100_000.0 -> TrenchrColors.MarketGreen
+                token.liquidityUsd >= 25_000.0 -> TrenchrColors.TextSecondary
+                else -> TrenchrColors.MarketRed
+            }
+            val top10Dot = when {
+                detail.top10HolderPct == null -> TrenchrColors.TextMuted
+                detail.top10HolderPct < 35.0 -> TrenchrColors.MarketGreen
+                detail.top10HolderPct < 50.0 -> TrenchrColors.TextSecondary
+                else -> TrenchrColors.MarketRed
+            }
+            val flowDot = when {
+                buyPct >= 52 -> TrenchrColors.MarketGreen
+                buyPct <= 47 -> TrenchrColors.MarketRed
+                else -> TrenchrColors.TextSecondary
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SignalPill(
+                    label = "Liquidity",
+                    value = Formatters.formatCompactUsd(token.liquidityUsd),
+                    dotColor = liqDot,
+                    modifier = Modifier.weight(1f),
+                )
+                SignalPill(
+                    label = "Top 10",
+                    value = detail.top10HolderPct?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--",
+                    dotColor = top10Dot,
+                    modifier = Modifier.weight(1f),
+                )
+                SignalPill(
+                    label = "Buy flow",
+                    value = "$buyPct%",
+                    dotColor = flowDot,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            // Connected wallet holding position bar with instant 1-tap Sell shortcut
+            if (heldHolding != null && heldHolding.balance > 0.0) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(TrenchrColors.Surface1)
+                        .border(0.5.dp, TrenchrColors.HairlineStrong, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column {
+                        Text(
+                            text = "Your position",
+                            fontFamily = GeistFamily,
+                            fontSize = 11.sp,
+                            color = TrenchrColors.TextMuted,
+                        )
+                        Text(
+                            text = "${Formatters.formatTokenAmount(heldHolding.balance)} ${heldHolding.symbol}  (${Formatters.formatPortfolioUsd(heldHolding.valueUsd)})",
+                            fontFamily = GeistFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                            color = TrenchrColors.White,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(TrenchrColors.SecondaryButton)
+                            .border(0.5.dp, TrenchrColors.HairlineStrong, RoundedCornerShape(8.dp))
+                            .clickable(onClick = onOpenSwapSell)
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = "Sell",
+                            fontFamily = GeistFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp,
+                            color = TrenchrColors.White,
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
 
             // Clean neutral #111113 market & holder depth card
             Column(
@@ -319,7 +409,6 @@ fun TokenDetailScreen(
                 )
                 StatDivider()
 
-                val buyPct = (token.buyRatio * 100).toInt().coerceIn(0, 100)
                 val sellPct = 100 - buyPct
                 Column(modifier = Modifier.padding(vertical = 8.dp)) {
                     Row(
@@ -344,16 +433,6 @@ fun TokenDetailScreen(
                     BuySellBar(buyRatio = token.buyRatio)
                 }
 
-                if (detail.top10HolderPct != null) {
-                    StatDivider()
-                    val concentrated = detail.top10HolderPct >= 50.0
-                    StatRow(
-                        label = "Top 10 holders",
-                        value = String.format(Locale.US, "%.1f%%", detail.top10HolderPct),
-                        valueColor = if (concentrated) TrenchrColors.MarketRed else TrenchrColors.White,
-                    )
-                }
-
                 if (detail.holderCount != null) {
                     StatDivider()
                     val deltaText = detail.holderDelta7dPct?.let {
@@ -372,32 +451,55 @@ fun TokenDetailScreen(
                 }
             }
 
-            // Smart Money Top Traders (or Recent Whale Flow)
+            // Clickable Smart-Money Top Traders (or Recent Large Trades) -> Wallet X-Ray Sheet
             if (detail.topTraders.isNotEmpty() || detail.recentWhaleTrades.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(16.dp))
-                SectionHeading(
-                    text = if (detail.topTraders.isNotEmpty()) "Top traders" else "Recent large trades",
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (detail.topTraders.isNotEmpty()) "Top traders" else "Recent large trades",
+                        fontFamily = GeistFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        color = TrenchrColors.TextSecondary,
+                    )
+                    Text(
+                        text = "Tap to inspect bags",
+                        fontFamily = GeistFamily,
+                        fontSize = 11.sp,
+                        color = TrenchrColors.TextMuted,
+                    )
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(TrenchrColors.Surface1)
-                        .border(0.5.dp, TrenchrColors.Hairline, RoundedCornerShape(14.dp))
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                        .border(0.5.dp, TrenchrColors.Hairline, RoundedCornerShape(14.dp)),
                 ) {
                     if (detail.topTraders.isNotEmpty()) {
                         detail.topTraders.take(5).forEachIndexed { idx, trader ->
-                            if (idx > 0) StatDivider()
+                            if (idx > 0) {
+                                HorizontalDivider(
+                                    thickness = 0.5.dp,
+                                    color = TrenchrColors.Hairline,
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                )
+                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 10.dp),
+                                    .clickable { onInspectTraderWallet(trader.address) }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = Formatters.shortAddress(trader.address),
                                         fontFamily = GeistFamily,
@@ -423,20 +525,31 @@ fun TokenDetailScreen(
                                         TrenchrColors.MarketRed
                                     },
                                 )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                ChevronRightIcon(color = TrenchrColors.TextMuted, size = 14.dp)
                             }
                         }
                     } else {
                         detail.recentWhaleTrades.take(5).forEachIndexed { idx, tr ->
-                            if (idx > 0) StatDivider()
+                            if (idx > 0) {
+                                HorizontalDivider(
+                                    thickness = 0.5.dp,
+                                    color = TrenchrColors.Hairline,
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                )
+                            }
                             val isBuy = tr.kind.equals("buy", ignoreCase = true)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 10.dp),
+                                    .clickable { onInspectTraderWallet(tr.traderAddress) }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
                                     Text(
                                         text = if (isBuy) "Buy" else "Sell",
                                         fontFamily = GeistFamily,
@@ -459,6 +572,8 @@ fun TokenDetailScreen(
                                     fontSize = 14.sp,
                                     color = TrenchrColors.White,
                                 )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                ChevronRightIcon(color = TrenchrColors.TextMuted, size = 14.dp)
                             }
                         }
                     }
@@ -536,20 +651,20 @@ fun TokenDetailScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "Alert",
+                    text = "Guard / Alert",
                     fontFamily = GeistFamily,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp,
+                    fontSize = 14.sp,
                     color = TrenchrColors.White,
                 )
             }
             Box(
                 modifier = Modifier
-                    .weight(1.7f)
+                    .weight(1.55f)
                     .height(48.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(TrenchrColors.White)
-                    .clickable(onClick = onOpenSwap),
+                    .clickable(onClick = onOpenSwapBuy),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -561,6 +676,48 @@ fun TokenDetailScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SignalPill(
+    label: String,
+    value: String,
+    dotColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(TrenchrColors.Surface1)
+            .border(0.5.dp, TrenchrColors.Hairline, RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(dotColor),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                fontFamily = GeistFamily,
+                fontSize = 11.sp,
+                color = TrenchrColors.TextMuted,
+                maxLines = 1,
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = value,
+            fontFamily = GeistFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 13.sp,
+            color = TrenchrColors.White,
+            maxLines = 1,
+        )
     }
 }
 
@@ -580,7 +737,7 @@ private fun SectionHeading(text: String) {
 private fun StatRow(
     label: String,
     value: String,
-    valueColor: androidx.compose.ui.graphics.Color = TrenchrColors.White,
+    valueColor: Color = TrenchrColors.White,
 ) {
     Row(
         modifier = Modifier

@@ -1,12 +1,15 @@
 package sh.kakarot.trenchr
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import sh.kakarot.trenchr.domain.AlertEvaluator
 import sh.kakarot.trenchr.domain.AlertTokenSnapshot
 import sh.kakarot.trenchr.domain.AlertType
 import sh.kakarot.trenchr.domain.Formatters
+import sh.kakarot.trenchr.domain.MarketToken
 import sh.kakarot.trenchr.domain.PriceAlert
 import sh.kakarot.trenchr.domain.ShareExtractor
 
@@ -55,27 +58,66 @@ class TrenchrUnitTest {
     }
 
     @Test
-    fun evaluatesTakeProfitStopLossAndLiquidityDropTriggers() {
-        val mint = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
-        val alerts = listOf(
-            PriceAlert("1", mint, "BONK", "Bonk", null, AlertType.TAKE_PROFIT, 0.0000020, 0.0000018),
-            PriceAlert("2", mint, "BONK", "Bonk", null, AlertType.STOP_LOSS, 0.0000015, 0.0000018),
-            PriceAlert("3", mint, "BONK", "Bonk", null, AlertType.LIQUIDITY_DROP, 500_000.0, 900_000.0),
+    fun detectsClipboardSolanaMintStrictlyWithoutFalsePositives() {
+        val fromCa = ShareExtractor.extractClipboardMint("Dfh5DzRgSvvCFDoYc2ciTkMrbDfRKybA4SoFbPmApump")
+        assertNotNull(fromCa)
+        assertEquals("Dfh5...pump", fromCa!!.displayLabel)
+
+        val fromUrl = ShareExtractor.extractClipboardMint(
+            "https://pump.fun/coin/DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
         )
+        assertNotNull(fromUrl)
+        assertEquals("DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", fromUrl!!.mint)
+
+        assertNull(ShareExtractor.extractClipboardMint("hello world meet me at 6pm"))
+        assertNull(ShareExtractor.extractClipboardMint("BONK"))
+    }
+
+    @Test
+    fun buildsOneTapExitGuardBundleAndEvaluatesTriggers() {
+        val mint = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
+        val token = MarketToken(
+            mint = mint,
+            poolAddress = "pool",
+            symbol = "BONK",
+            name = "Bonk",
+            imageUrl = null,
+            dexName = "Raydium",
+            priceUsd = 0.0000020,
+            priceChange5m = 0.0,
+            priceChange1h = 1.0,
+            priceChange24h = 10.0,
+            volume24hUsd = 2_000_000.0,
+            liquidityUsd = 1_000_000.0,
+            fdvUsd = 100_000_000.0,
+            marketCapUsd = 100_000_000.0,
+            buys24h = 500,
+            sells24h = 300,
+            buyRatio = 0.62,
+            sparkline = emptyList(),
+            coingeckoCoinId = "bonk",
+            decimals = 5,
+        )
+        val guard = AlertEvaluator.buildExitGuardAlerts(token)
+        assertEquals(3, guard.size)
+        assertEquals(0.0000030, guard.first { it.type == AlertType.TAKE_PROFIT }.targetValue, 1e-9)
+        assertEquals(0.0000016, guard.first { it.type == AlertType.STOP_LOSS }.targetValue, 1e-9)
+        assertEquals(750_000.0, guard.first { it.type == AlertType.LIQUIDITY_DROP }.targetValue, 1.0)
+
         val snaps = mapOf(
             mint to AlertTokenSnapshot(
                 mint = mint,
                 symbol = "BONK",
                 name = "Bonk",
                 imageUrl = null,
-                priceUsd = 0.0000022,
-                priceChange24h = 22.0,
-                liquidityUsd = 420_000.0,
+                priceUsd = 0.0000032,
+                priceChange24h = 60.0,
+                liquidityUsd = 680_000.0,
             )
         )
-        val events = AlertEvaluator.evaluate(alerts, snaps)
+        val events = AlertEvaluator.evaluate(guard, snaps)
         assertEquals(2, events.size)
-        assertTrue(events.any { it.alert.id == "1" && it.title.contains("take profit") })
-        assertTrue(events.any { it.alert.id == "3" && it.title.contains("liquidity") })
+        assertTrue(events.any { it.alert.type == AlertType.TAKE_PROFIT })
+        assertTrue(events.any { it.alert.type == AlertType.LIQUIDITY_DROP })
     }
 }
