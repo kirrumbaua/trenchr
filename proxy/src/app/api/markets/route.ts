@@ -22,6 +22,8 @@ export async function GET(req: NextRequest) {
       {
         headers: {
           "Cache-Control": "public, s-maxage=20, stale-while-revalidate=60",
+          "CDN-Cache-Control": "public, s-maxage=20, stale-while-revalidate=60",
+          "Vercel-CDN-Cache-Control": "public, s-maxage=20, stale-while-revalidate=60",
         },
       }
     );
