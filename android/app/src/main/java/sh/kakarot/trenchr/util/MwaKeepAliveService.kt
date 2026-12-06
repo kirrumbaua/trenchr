@@ -9,51 +9,74 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import sh.kakarot.trenchr.R
 
 /**
- * Short-lived foreground keep-alive used strictly during active Mobile Wallet Adapter
- * handshakes so OEM background freezers (e.g. XOS Usf_Hiber, MIUI, ColorOS) cannot
- * suspend Trenchr's localhost WebSocket client while a wallet cold-starts or awaits approval.
+ * Short-lived dataSync foreground keep-alive used strictly during active Mobile Wallet Adapter
+ * handshakes so Android's cached-app freezer does not suspend Trenchr's localhost WebSocket
+ * client while a wallet starts or awaits user approval.
  */
 class MwaKeepAliveService : Service() {
+
+    private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            stopForegroundCompat()
-            stopSelf()
+            cleanupAndStop()
             return START_NOT_STICKY
         }
 
         ensureChannel()
         val notification = buildNotification()
         runCatching {
-            val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE
+            val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
             } else {
                 0
             }
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, fgsType)
+            acquireWakeLock()
         }.onFailure {
-            stopSelf()
+            cleanupAndStop()
         }
         return START_NOT_STICKY
     }
 
-    override fun onTimeout(startId: Int, fgsType: Int) {
-        stopForegroundCompat()
-        stopSelf()
+    override fun onDestroy() {
+        releaseWakeLock()
+        super.onDestroy()
     }
 
-    private fun stopForegroundCompat() {
+    private fun acquireWakeLock() {
+        releaseWakeLock()
+        runCatching {
+            val pm = getSystemService(PowerManager::class.java) ?: return
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "trenchr:mwa_session").apply {
+                setReferenceCounted(false)
+                acquire(MAX_SESSION_MS)
+            }
+        }
+    }
+
+    private fun releaseWakeLock() {
+        runCatching {
+            wakeLock?.let { if (it.isHeld) it.release() }
+        }
+        wakeLock = null
+    }
+
+    private fun cleanupAndStop() {
+        releaseWakeLock()
         runCatching {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         }
+        stopSelf()
     }
 
     private fun ensureChannel() {
@@ -62,7 +85,7 @@ class MwaKeepAliveService : Service() {
         val channel = NotificationChannel(
             CHANNEL_ID,
             "Wallet session",
-            NotificationManager.IMPORTANCE_MIN,
+            NotificationManager.IMPORTANCE_LOW,
         ).apply {
             description = "Keeps Solana Mobile Wallet Adapter active during approval."
             setShowBadge(false)
@@ -80,14 +103,15 @@ class MwaKeepAliveService : Service() {
             .setContentText("Waiting for Solana wallet approval")
             .setOngoing(true)
             .setSilent(true)
-            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .build()
     }
 
     companion object {
-        private const val CHANNEL_ID = "trenchr_wallet_session"
+        private const val CHANNEL_ID = "trenchr_wallet_session_v2"
         private const val NOTIFICATION_ID = 4109
+        private const val MAX_SESSION_MS = 60_000L
         private const val ACTION_START = "sh.kakarot.trenchr.action.MWA_KEEPALIVE_START"
         private const val ACTION_STOP = "sh.kakarot.trenchr.action.MWA_KEEPALIVE_STOP"
 

@@ -1,6 +1,7 @@
 package sh.kakarot.trenchr
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -12,6 +13,7 @@ import sh.kakarot.trenchr.domain.Formatters
 import sh.kakarot.trenchr.domain.MarketToken
 import sh.kakarot.trenchr.domain.PriceAlert
 import sh.kakarot.trenchr.domain.ShareExtractor
+import sh.kakarot.trenchr.util.TrenchrMwaLink
 
 class TrenchrUnitTest {
 
@@ -119,5 +121,44 @@ class TrenchrUnitTest {
         assertEquals(2, events.size)
         assertTrue(events.any { it.alert.type == AlertType.TAKE_PROFIT })
         assertTrue(events.any { it.alert.type == AlertType.LIQUIDITY_DROP })
+    }
+
+    @Test
+    fun ignoresImmediateSingleTaskResultCanceledAndAllowsGenuineBackCancel() {
+        // Immediate RESULT_CANCELED from warm singleTask wallet (START_DELIVERED_TO_TOP) must NOT kill session
+        assertFalse(
+            TrenchrMwaLink.shouldAbortOnActivityResult(
+                elapsedMs = 12L,
+                leftForWallet = false,
+                hostResumed = true,
+                sessionEstablished = false,
+            )
+        )
+        assertFalse(
+            TrenchrMwaLink.shouldAbortOnActivityResult(
+                elapsedMs = 250L,
+                leftForWallet = true,
+                hostResumed = false,
+                sessionEstablished = false,
+            )
+        )
+        // Already established session must NOT abort
+        assertFalse(
+            TrenchrMwaLink.shouldAbortOnActivityResult(
+                elapsedMs = 4_000L,
+                leftForWallet = true,
+                hostResumed = true,
+                sessionEstablished = true,
+            )
+        )
+        // Genuine manual return to Trenchr after >= 1.5s with no session established DOES abort cleanly
+        assertTrue(
+            TrenchrMwaLink.shouldAbortOnActivityResult(
+                elapsedMs = 2_400L,
+                leftForWallet = true,
+                hostResumed = true,
+                sessionEstablished = false,
+            )
+        )
     }
 }

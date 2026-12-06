@@ -14,8 +14,8 @@ android {
         applicationId = "sh.kakarot.trenchr"
         minSdk = 26
         targetSdk = 37
-        versionCode = 4
-        versionName = "1.1.2"
+        versionCode = 5
+        versionName = "1.1.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "PROXY_BASE_URL", "\"$trenchrProxyUrl\"")
@@ -79,6 +79,8 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.coil.compose)
     implementation(libs.mlkit.text.recognition)
+    implementation(libs.mwa.clientlib)
+    implementation(libs.mwa.common)
     implementation(libs.multimult)
     implementation(libs.okhttp)
     implementation(libs.seeker.connect)

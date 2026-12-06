@@ -13,8 +13,8 @@ import com.solanamobile.seekerconnect.DappIdentity
 import com.solanamobile.seekerconnect.SeekerConnect
 import com.solanamobile.seekerconnect.SeekerConnectConfig
 import com.solanamobile.seekerconnect.SeekerConnectException
+import com.solanamobile.seekerconnect.SeekerConnectPresenter
 import com.solanamobile.seekerconnect.SeekerSignInPayload
-import com.solanamobile.seekerconnect.android.MwaSeekerLink
 import com.solanamobile.seekerconnect.android.SharedPreferencesAuthorizationCache
 import com.solanamobile.seekerconnect.compose.SeekerConnectDialogState
 import java.util.Locale
@@ -52,6 +52,7 @@ import sh.kakarot.trenchr.domain.WidgetWatchSnapshot
 import sh.kakarot.trenchr.util.Haptics
 import sh.kakarot.trenchr.util.MwaKeepAliveService
 import sh.kakarot.trenchr.util.SilentOcrEngine
+import sh.kakarot.trenchr.util.TrenchrMwaLink
 import sh.kakarot.trenchr.widget.TrenchrWatchWidget
 import sh.kakarot.trenchr.worker.AlertCheckWorker
 import sh.kakarot.trenchr.worker.NotificationHelper
@@ -178,9 +179,9 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
                 ),
                 chain = if (cluster == "devnet") "solana:devnet" else "solana:mainnet",
             ),
-            MwaSeekerLink(app),
+            TrenchrMwaLink(app),
             SharedPreferencesAuthorizationCache(app),
-            dialogs,
+            SeekerConnectPresenter.None,
         )
     }
 
@@ -935,8 +936,15 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
         try {
             withMwaKeepAlive { seekerConnect.connect(host) }
         } catch (e: SeekerConnectException) {
-            if (e.code.name != "CANCELLED") {
-                _uiState.update { it.copy(walletError = "Wallet connection failed (${e.code})") }
+            if (e.code != SeekerConnectException.Code.CANCELLED) {
+                val friendly = when (e.code) {
+                    SeekerConnectException.Code.NO_WALLET_FOUND ->
+                        "No Solana wallet found. Install Phantom, Solflare, or use Seeker."
+                    SeekerConnectException.Code.ASSOCIATION_FAILED ->
+                        "Wallet did not respond in time. Try connecting again."
+                    else -> "Wallet connection failed (${e.code})"
+                }
+                _uiState.update { it.copy(walletError = friendly) }
             }
         } finally {
             _uiState.update { it.copy(isWalletBusy = false) }
