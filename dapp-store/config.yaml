@@ -67,8 +67,8 @@ release:
         widget, and haptic OHLCV chart scrubbing.
   android_details:
     android_package: sh.kakarot.trenchr
-    version_code: 2
-    version: 1.1.0
+    version_code: 3
+    version: 1.1.1
     min_sdk: 26
     target_sdk: 37
     cert_fingerprint: 80:DC:8A:56:7D:C5:AC:D4:D9:32:B3:46:A5:05:47:F6:FC:9D:EF:E1:1C:89:4C:A5:E4:E2:AA:9E:0B:D3:59:56

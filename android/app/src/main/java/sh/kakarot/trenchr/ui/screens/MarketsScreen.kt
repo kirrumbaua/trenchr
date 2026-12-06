@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -361,11 +361,11 @@ fun MarketsScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 18.dp),
                 ) {
-                    items(
+                    itemsIndexed(
                         items = displayed,
-                        key = { "${it.mint}_${it.poolAddress}" },
-                        contentType = { "token_row" },
-                    ) { token ->
+                        key = { idx, t -> "${t.mint}_${t.poolAddress}_$idx" },
+                        contentType = { _, _ -> "token_row" },
+                    ) { _, token ->
                         MarketTokenRow(
                             token = token,
                             onClick = { onTokenClick(token) },
@@ -428,6 +428,7 @@ private fun MarketTokenRow(
                     color = TrenchrColors.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 if (change1h != null) {
                     Spacer(modifier = Modifier.width(6.dp))

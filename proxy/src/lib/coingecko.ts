@@ -705,7 +705,7 @@ export async function fetchWalletBalancesAndPnl(walletAddress: string): Promise<
   ]);
 
   let totalBalanceUsd = 0;
-  const holdings: WalletHolding[] = [];
+  const holdingsByMint = new Map<string, WalletHolding>();
 
   if (balRes.status === "fulfilled") {
     const attr = balRes.value.data?.attributes ?? {};
@@ -717,21 +717,33 @@ export async function fetchWalletBalancesAndPnl(walletAddress: string): Promise<
       const balance = parseNum(row.balance) ?? 0;
       const priceUsd = parseNum(row.price_usd) ?? 0;
       const valueUsd = parseNum(row.value_usd) ?? balance * priceUsd;
-      if (balance <= 0) continue;
-      holdings.push({
-        mint,
-        symbol: String(row.symbol ?? "").toUpperCase() || mint.slice(0, 4),
-        name: String(row.name ?? row.symbol ?? "Token"),
-        imageUrl: cleanImageUrl(row.image_url) ?? WELL_KNOWN_LOGOS[mint] ?? null,
-        balance,
-        priceUsd,
-        valueUsd,
-        priceChange24h: parseNum(row.h24_price_change_percentage),
-        decimals: parseNum(row.decimals) ?? 6,
-      });
+      if (!mint || balance <= 0) continue;
+
+      const existing = holdingsByMint.get(mint);
+      if (existing) {
+        existing.balance += balance;
+        existing.valueUsd += valueUsd;
+        if (!existing.imageUrl) {
+          existing.imageUrl = cleanImageUrl(row.image_url) ?? WELL_KNOWN_LOGOS[mint] ?? null;
+        }
+      } else {
+        holdingsByMint.set(mint, {
+          mint,
+          symbol: String(row.symbol ?? "").toUpperCase() || mint.slice(0, 4),
+          name: String(row.name ?? row.symbol ?? "Token"),
+          imageUrl: cleanImageUrl(row.image_url) ?? WELL_KNOWN_LOGOS[mint] ?? null,
+          balance,
+          priceUsd,
+          valueUsd,
+          priceChange24h: parseNum(row.h24_price_change_percentage),
+          decimals: parseNum(row.decimals) ?? 6,
+        });
+      }
     }
-    holdings.sort((a, b) => b.valueUsd - a.valueUsd);
   }
+  const holdings: WalletHolding[] = Array.from(holdingsByMint.values()).sort(
+    (a, b) => b.valueUsd - a.valueUsd
+  );
 
   // Enrich missing token logos in 1 batch multi-token call
   const missingLogoMints = holdings

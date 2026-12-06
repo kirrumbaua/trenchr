@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -952,9 +952,13 @@ fun WalletXRaySheetBody(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 310.dp),
+                            .heightIn(max = 320.dp),
                     ) {
-                        items(portfolio.holdings.take(10), key = { it.mint }) { holding ->
+                        itemsIndexed(
+                            items = portfolio.holdings.take(15),
+                            key = { idx, h -> "${h.mint}_$idx" },
+                            contentType = { _, _ -> "xray_holding" },
+                        ) { _, holding ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
