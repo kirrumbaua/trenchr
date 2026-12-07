@@ -8,6 +8,12 @@ Native Android mobile trading companion built for **Solana Seeker** using Kotlin
 - **Direct APK Download (`41.7 MB`, signed):** https://github.com/kirrumbaua/trenchr/releases/download/v1.1.5/trenchr-v1.1.5-release.apk
 - **Live Edge API Proxy & Verified Digital Asset Links:** https://trenchr-gamma.vercel.app
 
+## Screenshots
+
+| Live Solana Markets | Interactive Token Detail & OHLCV | One-Tap Jupiter Swap | Native MWA / Seeker Swap Sheet |
+|---|---|---|---|
+| ![Trenchr Markets](dapp-store/media/screenshot-1-markets.png) | ![Trenchr Token Detail](dapp-store/media/screenshot-2-token-detail.png) | ![Trenchr Swap](dapp-store/media/screenshot-3-swap.png) | ![Trenchr Swap Sheet](dapp-store/media/screenshot-4-swap-sheet.png) |
+
 ## What Trenchr Does
 
 - **Markets (Live Solana Runners):** Live Solana trending pools, 24h volume leaders, and liquid gainers sourced from CoinGecko Pro (`/onchain/networks/solana/trending_pools` and `/onchain/pools/megafilter`) with real circular token logos, intraday sparklines, exact micro-price formatting, pool TVL, and buy/sell pressure bars.
