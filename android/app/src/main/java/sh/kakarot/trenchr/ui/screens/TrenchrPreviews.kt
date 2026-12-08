@@ -124,7 +124,7 @@ private val sampleCandles = List(32) { i ->
 }
 
 private val samplePortfolio = WalletPortfolio(
-    address = "LdXY1E9bryYGu178L9Pgv6YMUzWriUfC3oWiHB8ZnVK",
+    address = "EwCqSu64PWGVE74qtKMBPSPjNPagFW3CTFTqxS9VntGU",
     skrDomain = "kakarot.skr",
     hasSgt = true,
     sgtMints = listOf("sgt1"),
