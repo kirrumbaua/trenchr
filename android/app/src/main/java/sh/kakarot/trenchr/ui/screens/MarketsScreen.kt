@@ -25,7 +25,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -398,7 +397,7 @@ fun MarketsScreen(
                 else -> {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = 88.dp),
+                        contentPadding = PaddingValues(bottom = 24.dp),
                     ) {
                         itemsIndexed(
                             items = displayed,
@@ -429,26 +428,6 @@ fun MarketsScreen(
                 }
             }
         }
-
-        // Single thumb-zone primary FAB for the phone-only live QR & chart scanner
-        ExtendedFloatingActionButton(
-            onClick = onOpenCameraScanner,
-            containerColor = TrenchrColors.White,
-            contentColor = TrenchrColors.Black,
-            shape = RoundedCornerShape(16.dp),
-            icon = { ScanFrameIcon(color = TrenchrColors.Black, size = 18.dp) },
-            text = {
-                Text(
-                    text = "Scan",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = TrenchrColors.Black,
-                )
-            },
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = 16.dp)
-                .semantics { contentDescription = "Scan token QR code or chart with camera" },
-        )
     }
 }
 

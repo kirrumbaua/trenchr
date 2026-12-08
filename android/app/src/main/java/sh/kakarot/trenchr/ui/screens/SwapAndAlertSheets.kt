@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -69,6 +70,7 @@ import sh.kakarot.trenchr.domain.WalletPortfolio
 import sh.kakarot.trenchr.ui.components.ChevronRightIcon
 import sh.kakarot.trenchr.ui.components.CloseGlyphIcon
 import sh.kakarot.trenchr.ui.components.TokenLogo
+import sh.kakarot.trenchr.ui.components.WalletXRaySkeleton
 import sh.kakarot.trenchr.ui.theme.GeistFamily
 import sh.kakarot.trenchr.ui.theme.TrenchrColors
 import sh.kakarot.trenchr.util.Haptics
@@ -194,6 +196,7 @@ fun SwapSheetBody(
             }
             Box(
                 modifier = Modifier
+                    .offset(x = 12.dp)
                     .size(48.dp)
                     .clip(CircleShape)
                     .semantics { contentDescription = "Close swap sheet" }
@@ -212,13 +215,13 @@ fun SwapSheetBody(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Crisp monochrome Buy | Sell segmented switch
+        // Crisp monochrome Buy | Sell segmented switch (concentric: outer 11dp, padding 3dp -> inner 8dp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(11.dp))
                 .background(TrenchrColors.Black)
-                .border(0.5.dp, TrenchrColors.Hairline, RoundedCornerShape(10.dp))
+                .border(0.5.dp, TrenchrColors.Hairline, RoundedCornerShape(11.dp))
                 .padding(3.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -641,6 +644,7 @@ fun CreateAlertModalSheet(
                 )
                 Box(
                     modifier = Modifier
+                        .offset(x = 12.dp)
                         .size(48.dp)
                         .clip(CircleShape)
                         .semantics { contentDescription = "Close alert sheet" }
@@ -947,6 +951,7 @@ fun WalletXRaySheetBody(
             }
             Box(
                 modifier = Modifier
+                    .offset(x = 12.dp)
                     .size(48.dp)
                     .clip(CircleShape)
                     .semantics { contentDescription = "Close trader wallet sheet" }
@@ -961,18 +966,7 @@ fun WalletXRaySheetBody(
 
         when {
             isLoading && portfolio == null -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(180.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(22.dp),
-                        color = TrenchrColors.White,
-                        strokeWidth = 2.dp,
-                    )
-                }
+                WalletXRaySkeleton()
             }
             errorMessage != null && portfolio == null -> {
                 Box(

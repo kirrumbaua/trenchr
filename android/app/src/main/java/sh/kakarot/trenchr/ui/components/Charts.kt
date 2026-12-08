@@ -197,7 +197,7 @@ fun InteractiveOhlcvChart(
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(216.dp)
+            .height(200.dp)
             .semantics { contentDescription = chartSummary }
             .pointerInput(candles) {
                 detectTapGestures(

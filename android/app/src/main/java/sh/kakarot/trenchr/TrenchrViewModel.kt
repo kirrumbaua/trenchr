@@ -151,6 +151,7 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
     private var quoteJob: Job? = null
     private var detailJob: Job? = null
     private var xrayJob: Job? = null
+    private var watchWalletJob: Job? = null
     private var authCollectorJob: Job? = null
 
     init {
@@ -354,25 +355,12 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
         val cacheKey = "${token.mint}_${range.label}"
         val cachedDetail = memDetails[cacheKey]?.second
 
-        // Instant optimistic navigation: show known token header + cached detail immediately in 0ms
         _uiState.update {
             it.copy(
                 showTokenDetail = true,
                 activeTokenQuery = token.mint,
-                activeTokenDetail = cachedDetail ?: TokenDetail(
-                    token = token,
-                    range = range,
-                    candles = emptyList(),
-                    top10HolderPct = null,
-                    topHolders = emptyList(),
-                    holderCount = null,
-                    holderDelta7dPct = null,
-                    topTraders = emptyList(),
-                    recentWhaleTrades = emptyList(),
-                    insights = emptyList(),
-                    gtScore = null,
-                    updatedAt = "",
-                ),
+                activeTokenDetail = cachedDetail,
+                isLoadingDetail = cachedDetail == null,
                 detailError = null,
                 showSwapSheet = false,
                 showAlertSheet = false,
@@ -400,6 +388,7 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
                 showTokenDetail = true,
                 activeTokenQuery = cleaned,
                 activeTokenDetail = cachedDetail,
+                isLoadingDetail = cachedDetail == null,
                 detailError = null,
                 showSwapSheet = false,
                 showAlertSheet = false,
@@ -851,7 +840,8 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
                 watchWalletError = null,
             )
         }
-        viewModelScope.launch {
+        watchWalletJob?.cancel()
+        watchWalletJob = viewModelScope.launch {
             runCatching { api.fetchWalletPortfolio(cleaned) }
                 .onSuccess { p ->
                     memWallets[p.address] = System.currentTimeMillis() to p
@@ -875,6 +865,7 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun clearWatchedWallet() {
+        watchWalletJob?.cancel()
         _uiState.update {
             it.copy(
                 watchWalletQuery = "",

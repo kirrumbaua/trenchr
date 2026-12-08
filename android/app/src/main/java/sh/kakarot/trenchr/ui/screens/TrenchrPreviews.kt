@@ -310,6 +310,18 @@ fun SwapSheetPreview() {
 
 @Preview(showBackground = true, backgroundColor = 0xFF000000, widthDp = 393, heightDp = 852)
 @Composable
+fun WalletDisconnectedPreview() {
+    PreviewScaffold(
+        TrenchrUiState(
+            activeNavTab = TrenchrTab.WALLET,
+            walletAddress = null,
+            walletAvailability = WalletAvailability.NONE,
+        )
+    )
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF000000, widthDp = 393, heightDp = 852)
+@Composable
 fun WalletWatchModePreview() {
     PreviewScaffold(
         TrenchrUiState(
@@ -341,4 +353,40 @@ fun WalletConnectedPreview() {
             walletPortfolio = samplePortfolio,
         )
     )
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF000000, widthDp = 393, heightDp = 852)
+@Composable
+fun WalletWatchLoadingPreview() {
+    PreviewScaffold(
+        TrenchrUiState(
+            activeNavTab = TrenchrTab.WALLET,
+            walletAddress = null,
+            watchWalletQuery = "8dEk1NCgwiubVkGFR2sFFZjfnjHtunneJFydwZUFSSAN",
+            watchedPortfolio = null,
+            isLoadingWatchWallet = true,
+        )
+    )
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF000000, widthDp = 393, heightDp = 852)
+@Composable
+fun TokenDetailLoadingFromHoldingPreview() {
+    TrenchrTheme {
+        TokenDetailScreen(
+            detail = null,
+            heldHolding = samplePortfolio.holdings[1],
+            selectedRange = ChartRange.H24,
+            isLoading = true,
+            isPinnedWidget = false,
+            errorMessage = null,
+            onBack = {},
+            onSelectRange = {},
+            onTogglePinWidget = {},
+            onOpenSwapBuy = {},
+            onOpenSwapSell = {},
+            onOpenAlert = {},
+            onInspectTraderWallet = {},
+        )
+    }
 }

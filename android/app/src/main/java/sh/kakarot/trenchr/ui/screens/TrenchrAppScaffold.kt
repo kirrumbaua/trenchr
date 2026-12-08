@@ -112,7 +112,7 @@ fun TrenchrAppScaffold(
         return
     }
 
-    val activeMint = state.activeTokenDetail?.token?.mint
+    val activeMint = state.activeTokenDetail?.token?.mint ?: state.activeTokenQuery
     val activePortfolio = state.walletPortfolio ?: state.watchedPortfolio
     val heldHolding = remember(activePortfolio, activeMint) {
         if (activeMint == null) null

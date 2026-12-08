@@ -55,7 +55,11 @@ import sh.kakarot.trenchr.ui.components.ChartShimmerBox
 import sh.kakarot.trenchr.ui.components.ChevronRightIcon
 import sh.kakarot.trenchr.ui.components.InteractiveOhlcvChart
 import sh.kakarot.trenchr.ui.components.PinStarIcon
+import sh.kakarot.trenchr.ui.components.SkeletonBar
+import sh.kakarot.trenchr.ui.components.SkeletonCircle
+import sh.kakarot.trenchr.ui.components.SkeletonFillBar
 import sh.kakarot.trenchr.ui.components.TokenLogo
+import sh.kakarot.trenchr.ui.components.rememberShimmerBrush
 import sh.kakarot.trenchr.ui.theme.TrenchrColors
 
 @Composable
@@ -148,22 +152,40 @@ fun TokenDetailScreen(
                         size = 20.dp,
                     )
                 }
+            } else if (isLoading) {
+                val topBrush = rememberShimmerBrush()
+                SkeletonCircle(size = 30.dp, brush = topBrush)
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    SkeletonBar(width = 76.dp, height = 14.dp, brush = topBrush)
+                    Spacer(modifier = Modifier.height(5.dp))
+                    SkeletonBar(width = 128.dp, height = 10.dp, brush = topBrush)
+                }
+                Box(
+                    modifier = Modifier.size(48.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    SkeletonCircle(size = 20.dp, brush = topBrush)
+                }
             } else {
                 Spacer(modifier = Modifier.weight(1f))
             }
         }
 
         if (detail == null) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                if (isLoading) {
-                    ChartShimmerBox()
-                } else {
+            if (isLoading) {
+                TokenDetailLoadingSkeletonBody(
+                    hasHeldPosition = heldHolding != null && heldHolding.balance > 0.0,
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                     Text(
                         text = errorMessage ?: "Unable to load token data",
                         style = MaterialTheme.typography.bodyMedium,
@@ -248,7 +270,7 @@ fun TokenDetailScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(216.dp),
+                            .height(200.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -308,56 +330,11 @@ fun TokenDetailScreen(
             // Connected or watched wallet holding row
             if (heldHolding != null && heldHolding.balance > 0.0) {
                 Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(TrenchrColors.Surface1)
-                        .border(0.5.dp, TrenchrColors.Hairline, RoundedCornerShape(14.dp))
-                        .padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        val avgStr = heldHolding.averageBuyPriceUsd?.takeIf { it > 0.0 }?.let {
-                            " · Avg ${Formatters.formatPriceUsd(it)}"
-                        }.orEmpty()
-                        Text(
-                            text = "Position$avgStr",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TrenchrColors.TextMuted,
-                        )
-                        Text(
-                            text = "${Formatters.formatTokenAmount(heldHolding.balance)} ${heldHolding.symbol} (${Formatters.formatPortfolioUsd(heldHolding.valueUsd)})",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = TrenchrColors.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(TrenchrColors.SecondaryButton)
-                            .border(0.5.dp, TrenchrColors.HairlineStrong, RoundedCornerShape(10.dp))
-                            .clickable(onClick = onOpenSwapSell)
-                            .padding(horizontal = 16.dp)
-                            .semantics {
-                                contentDescription = "Sell ${heldHolding.symbol}"
-                                role = Role.Button
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "Sell",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = TrenchrColors.White,
-                        )
-                    }
-                }
+                HeldPositionCard(
+                    heldHolding = heldHolding,
+                    canSell = true,
+                    onOpenSwapSell = onOpenSwapSell,
+                )
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -701,7 +678,7 @@ fun TokenDetailScreen(
                 text = "Powered by CoinGecko API",
                 style = MaterialTheme.typography.labelSmall,
                 color = TrenchrColors.TextMuted,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 36.dp),
             )
         }
 
@@ -759,6 +736,247 @@ fun TokenDetailScreen(
 }
 
 @Composable
+private fun HeldPositionCard(
+    heldHolding: WalletHolding,
+    canSell: Boolean,
+    onOpenSwapSell: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(TrenchrColors.Surface1)
+            .border(0.5.dp, TrenchrColors.Hairline, RoundedCornerShape(14.dp))
+            .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            val avgStr = heldHolding.averageBuyPriceUsd?.takeIf { it > 0.0 }?.let {
+                " · Avg ${Formatters.formatPriceUsd(it)}"
+            }.orEmpty()
+            Text(
+                text = "Position$avgStr",
+                style = MaterialTheme.typography.labelSmall,
+                color = TrenchrColors.TextMuted,
+            )
+            Text(
+                text = "${Formatters.formatTokenAmount(heldHolding.balance)} ${heldHolding.symbol} (${Formatters.formatPortfolioUsd(heldHolding.valueUsd)})",
+                style = MaterialTheme.typography.titleSmall,
+                color = TrenchrColors.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Box(
+            modifier = Modifier
+                .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (canSell) TrenchrColors.SecondaryButton else TrenchrColors.Surface2)
+                .border(0.5.dp, TrenchrColors.HairlineStrong, RoundedCornerShape(8.dp))
+                .then(
+                    if (canSell) {
+                        Modifier
+                            .clickable(onClick = onOpenSwapSell)
+                            .semantics {
+                                contentDescription = "Sell ${heldHolding.symbol}"
+                                role = Role.Button
+                            }
+                    } else {
+                        Modifier
+                    }
+                )
+                .padding(horizontal = 16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "Sell",
+                style = MaterialTheme.typography.labelLarge,
+                color = if (canSell) TrenchrColors.White else TrenchrColors.TextMuted,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TokenDetailLoadingSkeletonBody(
+    hasHeldPosition: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val brush = rememberShimmerBrush()
+    Column(modifier = modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            // Uniform price & delta header skeleton
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                SkeletonBar(width = 146.dp, height = 32.dp, brush = brush, radius = 6.dp)
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SkeletonBar(width = 54.dp, height = 14.dp, brush = brush)
+                    SkeletonBar(width = 94.dp, height = 12.dp, brush = brush)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            // Plain rectangle 200dp chart placeholder
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                ChartShimmerBox()
+            }
+
+            // 4 uniform timeframe shimmer blocks (no real labels)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                repeat(4) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(34.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(brush),
+                        )
+                    }
+                }
+            }
+
+            if (hasHeldPosition) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(TrenchrColors.Surface1)
+                        .border(0.5.dp, TrenchrColors.Hairline, RoundedCornerShape(14.dp))
+                        .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        SkeletonBar(width = 64.dp, height = 10.dp, brush = brush)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        SkeletonBar(width = 156.dp, height = 14.dp, brush = brush)
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    SkeletonBar(width = 64.dp, height = 40.dp, brush = brush, radius = 8.dp)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Uniform hairline metrics skeleton (both left labels & right values are shimmers)
+            val statWidths = listOf(
+                78.dp to 88.dp,
+                62.dp to 96.dp,
+                86.dp to 44.dp,
+                90.dp to 52.dp,
+                84.dp to 60.dp,
+                72.dp to 62.dp,
+                40.dp to 56.dp,
+                60.dp to 38.dp,
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(TrenchrColors.Surface1)
+                    .border(0.5.dp, TrenchrColors.Hairline, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+            ) {
+                statWidths.forEach { (leftW, rightW) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SkeletonBar(width = leftW, height = 12.dp, brush = brush)
+                        SkeletonBar(width = rightW, height = 12.dp, brush = brush)
+                    }
+                    StatDivider()
+                }
+                Column(modifier = Modifier.padding(vertical = 10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SkeletonBar(width = 58.dp, height = 12.dp, brush = brush)
+                        SkeletonBar(width = 132.dp, height = 11.dp, brush = brush)
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SkeletonFillBar(height = 4.dp, brush = brush, radius = 99.dp)
+                }
+                StatDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SkeletonBar(width = 54.dp, height = 12.dp, brush = brush)
+                    SkeletonBar(width = 84.dp, height = 12.dp, brush = brush)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(28.dp))
+        }
+
+        // Uniform bottom action bar shimmer buttons (zero text)
+        HorizontalDivider(thickness = 0.5.dp, color = TrenchrColors.Hairline)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(TrenchrColors.Black)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(50.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(brush),
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1.55f)
+                    .height(50.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(brush),
+            )
+        }
+    }
+}
+
+@Composable
 private fun SectionHeading(text: String) {
     Text(
         text = text,
@@ -777,7 +995,7 @@ private fun StatRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 10.dp),
+            .padding(vertical = 9.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
