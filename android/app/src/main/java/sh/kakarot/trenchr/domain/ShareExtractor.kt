@@ -6,6 +6,14 @@ package sh.kakarot.trenchr.domain
  * onto that coin's live chart and swap view.
  */
 object ShareExtractor {
+    private val solanaUriMintRegex = Regex(
+        """(?:spl-token=|solana:)([1-9A-HJ-NP-Za-km-z]{32,44})""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val skrDomainRegex = Regex(
+        """\b([a-z0-9][a-z0-9-]{0,31}\.skr)\b""",
+        RegexOption.IGNORE_CASE,
+    )
     private val urlMintRegex = Regex(
         """(?:dexscreener\.com/solana/|pump\.fun/(?:coin/)?|birdeye\.so/token/|solscan\.io/token/|jup\.ag/swap/[^/\s]+-)([1-9A-HJ-NP-Za-km-z]{32,44})""",
         RegexOption.IGNORE_CASE,
@@ -23,7 +31,10 @@ object ShareExtractor {
         val text = rawText.trim()
         if (text.isBlank()) return null
 
-        // 1. Direct DEX / Pump / Birdeye / Solscan URL containing a Solana mint
+        // 1. Solana Pay / Blink QR URI or DEX / Pump / Birdeye / Solscan URL containing a Solana mint
+        solanaUriMintRegex.find(text)?.groupValues?.getOrNull(1)?.let { candidate ->
+            if (candidate.any { it.isDigit() } && candidate.any { it.isLetter() }) return candidate
+        }
         urlMintRegex.find(text)?.groupValues?.getOrNull(1)?.let { return it }
 
         // 2. Explicit Solana base58 mint address anywhere in screenshot or text
@@ -77,5 +88,12 @@ object ShareExtractor {
             return ClipboardCandidate(mint = text, displayLabel = Formatters.shortAddress(text))
         }
         return null
+    }
+
+    /** Extracts a Seeker `.skr` domain name (e.g. `kakarot.skr`) from scanned text or user input. */
+    fun extractSkrDomain(rawText: String?): String? {
+        val text = rawText?.trim().orEmpty()
+        if (text.isBlank()) return null
+        return skrDomainRegex.find(text)?.groupValues?.getOrNull(1)?.lowercase()
     }
 }

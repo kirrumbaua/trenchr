@@ -12,16 +12,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -29,6 +32,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +41,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -44,23 +52,34 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import sh.kakarot.trenchr.TrenchrViewModel
+import sh.kakarot.trenchr.domain.AlertEvaluator
 import sh.kakarot.trenchr.domain.AlertType
+import sh.kakarot.trenchr.domain.ContractSafety
+import sh.kakarot.trenchr.domain.ExitLiquidityRadar
 import sh.kakarot.trenchr.domain.Formatters
+import sh.kakarot.trenchr.domain.GuardLevel
 import sh.kakarot.trenchr.domain.MarketToken
+import sh.kakarot.trenchr.domain.SwapGuardEvaluator
+import sh.kakarot.trenchr.domain.SwapGuardResult
 import sh.kakarot.trenchr.domain.SwapQuote
 import sh.kakarot.trenchr.domain.SwapSide
 import sh.kakarot.trenchr.domain.WalletHolding
 import sh.kakarot.trenchr.domain.WalletPortfolio
+import sh.kakarot.trenchr.ui.components.AlertTriangleIcon
 import sh.kakarot.trenchr.ui.components.ChevronRightIcon
 import sh.kakarot.trenchr.ui.components.CloseGlyphIcon
+import sh.kakarot.trenchr.ui.components.ShieldCheckIcon
 import sh.kakarot.trenchr.ui.components.TokenLogo
 import sh.kakarot.trenchr.ui.theme.GeistFamily
 import sh.kakarot.trenchr.ui.theme.TrenchrColors
+import sh.kakarot.trenchr.util.Haptics
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SwapModalSheet(
     token: MarketToken,
+    exitRadar: ExitLiquidityRadar = ExitLiquidityRadar(),
+    safety: ContractSafety = ContractSafety(),
     swapSide: SwapSide,
     amountText: String,
     heldBalance: Double?,
@@ -86,6 +105,8 @@ fun SwapModalSheet(
     ) {
         SwapSheetBody(
             token = token,
+            exitRadar = exitRadar,
+            safety = safety,
             swapSide = swapSide,
             amountText = amountText,
             heldBalance = heldBalance,
@@ -108,6 +129,8 @@ fun SwapModalSheet(
 @Composable
 fun SwapSheetBody(
     token: MarketToken,
+    exitRadar: ExitLiquidityRadar = ExitLiquidityRadar(),
+    safety: ContractSafety = ContractSafety(),
     swapSide: SwapSide,
     amountText: String,
     heldBalance: Double?,
@@ -124,6 +147,7 @@ fun SwapSheetBody(
     onExecuteSwap: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val context = LocalContext.current
     val isSolToken = token.mint == TrenchrViewModel.SOL_MINT
     val quoteAssetSymbol = if (isSolToken) "USDC" else "SOL"
     val quoteAssetDecimals = if (isSolToken) 6 else 9
@@ -132,12 +156,29 @@ fun SwapSheetBody(
     val receiveSymbol = if (swapSide == SwapSide.BUY) token.symbol else quoteAssetSymbol
     val receiveDecimals = if (swapSide == SwapSide.BUY) token.decimals else quoteAssetDecimals
 
+    val guard = remember(exitRadar, safety, quote, swapSide) {
+        if (swapSide == SwapSide.BUY) {
+            SwapGuardEvaluator.evaluate(exitRadar, safety, quote)
+        } else {
+            // When selling, only flag execution price impact (not buy-side contract entry risk)
+            SwapGuardEvaluator.evaluate(ExitLiquidityRadar(), ContractSafety(), quote)
+        }
+    }
+
+    LaunchedEffect(guard.level, guard.requiresWarningHaptic, swapSide) {
+        if (guard.requiresWarningHaptic) {
+            Haptics.warning(context)
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(TrenchrColors.Surface1)
             .navigationBarsPadding()
-            .padding(horizontal = 18.dp, vertical = 18.dp),
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 14.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -145,7 +186,7 @@ fun SwapSheetBody(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TokenLogo(imageUrl = token.imageUrl, symbol = token.symbol, size = 26.dp)
+                TokenLogo(imageUrl = token.imageUrl, symbol = token.symbol, size = 28.dp)
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = "${swapSide.label} ${token.symbol}",
@@ -157,18 +198,24 @@ fun SwapSheetBody(
             }
             Box(
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .clickable(onClick = onDismiss),
+                    .semantics { contentDescription = "Close swap sheet" }
+                    .clickable(role = Role.Button, onClick = onDismiss),
                 contentAlignment = Alignment.Center,
             ) {
-                CloseGlyphIcon(color = TrenchrColors.TextSecondary, size = 16.dp)
+                CloseGlyphIcon(color = TrenchrColors.TextSecondary, size = 18.dp)
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        // Crisp monochrome Buy | Sell segmented switch
+        // Pre-swap Swap Guard banner (CoinGecko Onchain security + Exit-Liquidity Radar + Jupiter impact)
+        SwapGuardBanner(guard = guard)
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Crisp monochrome Buy | Sell segmented switch (>=48dp touch height)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -183,10 +230,11 @@ fun SwapSheetBody(
                 Box(
                     modifier = Modifier
                         .weight(1f)
+                        .heightIn(min = 44.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(if (active) TrenchrColors.White else TrenchrColors.Black)
-                        .clickable { onSelectSide(side) }
-                        .padding(vertical = 8.dp),
+                        .clickable(role = Role.Tab) { onSelectSide(side) }
+                        .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -226,7 +274,7 @@ fun SwapSheetBody(
                     Text(
                         text = "Bal ${Formatters.formatTokenAmount(heldBalance)} ${token.symbol}",
                         fontFamily = GeistFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = TrenchrColors.TextSecondary,
                     )
                 }
@@ -277,10 +325,11 @@ fun SwapSheetBody(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
+                                .heightIn(min = 44.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(if (active) TrenchrColors.White else TrenchrColors.Surface2)
-                                .clickable { onAmountChange(preset) }
-                                .padding(vertical = 7.dp),
+                                .clickable(role = Role.Button) { onAmountChange(preset) }
+                                .padding(vertical = 10.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -303,12 +352,13 @@ fun SwapSheetBody(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
+                                .heightIn(min = 44.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(if (active) TrenchrColors.White else TrenchrColors.Surface2)
-                                .clickable(enabled = targetAmount != null) {
+                                .clickable(enabled = targetAmount != null, role = Role.Button) {
                                     if (targetAmount != null) onAmountChange(targetAmount)
                                 }
-                                .padding(vertical = 7.dp),
+                                .padding(vertical = 10.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -385,9 +435,9 @@ fun SwapSheetBody(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        // Route & slippage summary
+        // Route & slippage summary (>=44dp touch chips)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -404,16 +454,18 @@ fun SwapSheetBody(
                     val selected = slippageBps == bps
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .heightIn(min = 40.dp)
+                            .clip(RoundedCornerShape(8.dp))
                             .background(if (selected) TrenchrColors.White else TrenchrColors.Surface2)
-                            .clickable { onSelectSlippage(bps) }
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                            .clickable(role = Role.RadioButton) { onSelectSlippage(bps) }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = label,
                             fontFamily = GeistFamily,
                             fontWeight = FontWeight.Medium,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = if (selected) TrenchrColors.Black else TrenchrColors.TextSecondary,
                         )
                     }
@@ -440,6 +492,8 @@ fun SwapSheetBody(
                     fontFamily = GeistFamily,
                     fontSize = 12.sp,
                     color = TrenchrColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             Spacer(modifier = Modifier.height(4.dp))
@@ -482,15 +536,31 @@ fun SwapSheetBody(
             )
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
+
+        val ctaBackground = when {
+            quote == null || isSubmitting -> TrenchrColors.Surface2
+            guard.level == GuardLevel.DANGER -> TrenchrColors.MarketRed
+            else -> TrenchrColors.White
+        }
+        val ctaForeground = when {
+            quote == null -> TrenchrColors.TextMuted
+            guard.level == GuardLevel.DANGER -> TrenchrColors.White
+            else -> TrenchrColors.Black
+        }
+        val ctaLabel = when {
+            !walletConnected -> "Connect wallet & ${swapSide.label.lowercase()}"
+            guard.level == GuardLevel.DANGER -> "Proceed anyway · ${swapSide.label} ${token.symbol}"
+            else -> "${swapSide.label} ${token.symbol} now"
+        }
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp)
+                .height(52.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(if (quote != null && !isSubmitting) TrenchrColors.White else TrenchrColors.Surface2)
-                .clickable(enabled = quote != null && !isSubmitting, onClick = onExecuteSwap),
+                .background(ctaBackground)
+                .clickable(enabled = quote != null && !isSubmitting, role = Role.Button, onClick = onExecuteSwap),
             contentAlignment = Alignment.Center,
         ) {
             if (isSubmitting) {
@@ -501,17 +571,72 @@ fun SwapSheetBody(
                 )
             } else {
                 Text(
-                    text = if (walletConnected) {
-                        "${swapSide.label} ${token.symbol} now"
-                    } else {
-                        "Connect wallet & ${swapSide.label.lowercase()}"
-                    },
+                    text = ctaLabel,
                     fontFamily = GeistFamily,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 15.sp,
-                    color = if (quote != null) TrenchrColors.Black else TrenchrColors.TextMuted,
+                    color = ctaForeground,
                 )
             }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            text = "Quotes via Jupiter · Market & security data powered by CoinGecko API",
+            fontFamily = GeistFamily,
+            fontSize = 11.sp,
+            color = TrenchrColors.TextMuted,
+        )
+    }
+}
+
+@Composable
+private fun SwapGuardBanner(guard: SwapGuardResult) {
+    val accentColor = when (guard.level) {
+        GuardLevel.SAFE -> TrenchrColors.MarketGreen
+        GuardLevel.CAUTION -> TrenchrColors.MarketAmber
+        GuardLevel.DANGER -> TrenchrColors.MarketRed
+    }
+    val borderColor = when (guard.level) {
+        GuardLevel.SAFE -> TrenchrColors.Hairline
+        GuardLevel.CAUTION -> TrenchrColors.MarketAmber.copy(alpha = 0.45f)
+        GuardLevel.DANGER -> TrenchrColors.MarketRed.copy(alpha = 0.55f)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(TrenchrColors.Black)
+            .border(0.75.dp, borderColor, RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (guard.level == GuardLevel.SAFE) {
+                ShieldCheckIcon(color = accentColor, size = 16.dp)
+            } else {
+                AlertTriangleIcon(color = accentColor, size = 16.dp)
+            }
+            Text(
+                text = guard.title,
+                fontFamily = GeistFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                color = accentColor,
+            )
+        }
+        guard.reasons.take(3).forEach { reason ->
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "• $reason",
+                fontFamily = GeistFamily,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                color = TrenchrColors.TextSecondary,
+            )
         }
     }
 }
@@ -520,6 +645,8 @@ fun SwapSheetBody(
 @Composable
 fun CreateAlertModalSheet(
     token: MarketToken,
+    activeAlertsCount: Int = 0,
+    hasSgt: Boolean = false,
     onArmExitGuard: () -> Unit,
     onSaveAlert: (AlertType, Double) -> Unit,
     onDismiss: () -> Unit,
@@ -535,6 +662,9 @@ fun CreateAlertModalSheet(
         mutableStateOf(formatInputNumber(suggested))
     }
 
+    val canAddSingle = AlertEvaluator.canAddAlerts(activeAlertsCount, incomingCount = 1, hasSgt = hasSgt)
+    val canAddBundle = AlertEvaluator.canAddAlerts(activeAlertsCount, incomingCount = 3, hasSgt = hasSgt)
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -546,7 +676,9 @@ fun CreateAlertModalSheet(
                 .fillMaxWidth()
                 .background(TrenchrColors.Surface1)
                 .navigationBarsPadding()
-                .padding(horizontal = 18.dp, vertical = 18.dp),
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 14.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -562,16 +694,49 @@ fun CreateAlertModalSheet(
                 )
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .clickable(onClick = onDismiss),
+                        .semantics { contentDescription = "Close alert sheet" }
+                        .clickable(role = Role.Button, onClick = onDismiss),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CloseGlyphIcon(color = TrenchrColors.TextSecondary, size = 16.dp)
+                    CloseGlyphIcon(color = TrenchrColors.TextSecondary, size = 18.dp)
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            // Seeker SGT slot entitlement status
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(TrenchrColors.Black)
+                    .border(0.5.dp, TrenchrColors.Hairline, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = if (hasSgt) {
+                        "Seeker SGT verified · Unlimited alert slots"
+                    } else {
+                        "Alert slots: $activeAlertsCount / ${AlertEvaluator.STANDARD_MAX_ALERTS} active"
+                    },
+                    fontFamily = GeistFamily,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 12.sp,
+                    color = if (hasSgt) TrenchrColors.MarketGreen else TrenchrColors.TextSecondary,
+                )
+                if (!hasSgt) {
+                    Text(
+                        text = "SGT = Unlimited",
+                        fontFamily = GeistFamily,
+                        fontSize = 11.sp,
+                        color = TrenchrColors.TextMuted,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
 
             // Featured 1-Tap AFK Exit Guard bundle
             Row(
@@ -594,26 +759,32 @@ fun CreateAlertModalSheet(
                     )
                     Spacer(modifier = Modifier.height(3.dp))
                     Text(
-                        text = "Arms +50% TP, -20% SL, and -25% pool rug alert",
+                        text = if (canAddBundle) {
+                            "Arms +50% TP, -20% SL, and -25% pool rug alert"
+                        } else {
+                            "Needs 3 free slots or Seeker SGT verification"
+                        },
                         fontFamily = GeistFamily,
                         fontSize = 12.sp,
-                        color = TrenchrColors.TextSecondary,
+                        color = if (canAddBundle) TrenchrColors.TextSecondary else TrenchrColors.MarketAmber,
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Box(
                     modifier = Modifier
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(TrenchrColors.White)
-                        .clickable(onClick = onArmExitGuard)
-                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                        .background(if (canAddBundle) TrenchrColors.White else TrenchrColors.Surface2)
+                        .clickable(enabled = canAddBundle, role = Role.Button, onClick = onArmExitGuard)
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = "Arm",
                         fontFamily = GeistFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 13.sp,
-                        color = TrenchrColors.Black,
+                        color = if (canAddBundle) TrenchrColors.Black else TrenchrColors.TextMuted,
                     )
                 }
             }
@@ -636,6 +807,7 @@ fun CreateAlertModalSheet(
                     Box(
                         modifier = Modifier
                             .weight(1f)
+                            .heightIn(min = 44.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (selected) TrenchrColors.White else TrenchrColors.Black)
                             .border(
@@ -643,8 +815,8 @@ fun CreateAlertModalSheet(
                                 if (selected) TrenchrColors.White else TrenchrColors.Hairline,
                                 RoundedCornerShape(10.dp),
                             )
-                            .clickable { selectedType = type }
-                            .padding(vertical = 9.dp),
+                            .clickable(role = Role.Tab) { selectedType = type }
+                            .padding(vertical = 10.dp, horizontal = 4.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -652,6 +824,8 @@ fun CreateAlertModalSheet(
                             fontFamily = GeistFamily,
                             fontWeight = FontWeight.Medium,
                             fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             color = if (selected) TrenchrColors.Black else TrenchrColors.TextSecondary,
                         )
                     }
@@ -720,9 +894,10 @@ fun CreateAlertModalSheet(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
+                                .heightIn(min = 44.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(TrenchrColors.Surface2)
-                                .clickable {
+                                .clickable(role = Role.Button) {
                                     val base = if (selectedType == AlertType.LIQUIDITY_DROP) {
                                         token.liquidityUsd
                                     } else {
@@ -730,7 +905,7 @@ fun CreateAlertModalSheet(
                                     }
                                     targetText = formatInputNumber(base * mult)
                                 }
-                                .padding(vertical = 7.dp),
+                                .padding(vertical = 10.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -748,21 +923,25 @@ fun CreateAlertModalSheet(
             Spacer(modifier = Modifier.height(14.dp))
 
             val parsedTarget = targetText.toDoubleOrNull()
-            val valid = parsedTarget != null && parsedTarget > 0.0
+            val valid = parsedTarget != null && parsedTarget > 0.0 && canAddSingle
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .height(50.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(if (valid) TrenchrColors.SecondaryButton else TrenchrColors.Black)
                     .border(0.5.dp, TrenchrColors.HairlineStrong, RoundedCornerShape(12.dp))
-                    .clickable(enabled = valid) {
+                    .clickable(enabled = valid, role = Role.Button) {
                         if (parsedTarget != null) onSaveAlert(selectedType, parsedTarget)
                     },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "Save custom alert",
+                    text = if (canAddSingle) {
+                        "Save custom alert"
+                    } else {
+                        "3-slot limit reached · Verify Seeker SGT"
+                    },
                     fontFamily = GeistFamily,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 14.sp,
@@ -816,14 +995,14 @@ fun WalletXRaySheetBody(
             .fillMaxWidth()
             .background(TrenchrColors.Surface1)
             .navigationBarsPadding()
-            .padding(horizontal = 18.dp, vertical = 18.dp),
+            .padding(horizontal = 18.dp, vertical = 14.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Trader bags",
                     fontFamily = GeistFamily,
@@ -836,20 +1015,23 @@ fun WalletXRaySheetBody(
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 18.sp,
                     color = TrenchrColors.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             Box(
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .clickable(onClick = onDismiss),
+                    .semantics { contentDescription = "Close trader wallet sheet" }
+                    .clickable(role = Role.Button, onClick = onDismiss),
                 contentAlignment = Alignment.Center,
             ) {
-                CloseGlyphIcon(color = TrenchrColors.TextSecondary, size = 16.dp)
+                CloseGlyphIcon(color = TrenchrColors.TextSecondary, size = 18.dp)
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         when {
             isLoading && portfolio == null -> {
@@ -933,7 +1115,7 @@ fun WalletXRaySheetBody(
 
                 Spacer(modifier = Modifier.height(14.dp))
                 Text(
-                    text = "Top holdings (tap any token to trade)",
+                    text = "Top holdings (tap any token to inspect)",
                     fontFamily = GeistFamily,
                     fontSize = 12.sp,
                     color = TrenchrColors.TextMuted,
@@ -962,6 +1144,7 @@ fun WalletXRaySheetBody(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .heightIn(min = 56.dp)
                                     .clickable { onSelectHolding(holding) }
                                     .padding(vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -981,8 +1164,14 @@ fun WalletXRaySheetBody(
                                         color = TrenchrColors.White,
                                         maxLines = 1,
                                     )
+                                    val subtitle = buildString {
+                                        append("${Formatters.formatTokenAmount(holding.balance)} ${holding.symbol}")
+                                        if (holding.averageBuyPriceUsd != null && holding.averageBuyPriceUsd > 0.0) {
+                                            append(" · Avg ${Formatters.formatPriceUsd(holding.averageBuyPriceUsd)}")
+                                        }
+                                    }
                                     Text(
-                                        text = "${Formatters.formatTokenAmount(holding.balance)} ${holding.symbol}",
+                                        text = subtitle,
                                         fontFamily = GeistFamily,
                                         fontSize = 11.sp,
                                         color = TrenchrColors.TextMuted,
@@ -1018,6 +1207,14 @@ fun WalletXRaySheetBody(
                         }
                     }
                 }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Wallet balances & PnL powered by CoinGecko API",
+                    fontFamily = GeistFamily,
+                    fontSize = 11.sp,
+                    color = TrenchrColors.TextMuted,
+                )
             }
         }
     }

@@ -2,15 +2,17 @@ package sh.kakarot.trenchr.ui.screens
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
+import com.solanamobile.seekerconnect.WalletAvailability
 import sh.kakarot.trenchr.TrenchrTab
 import sh.kakarot.trenchr.TrenchrUiState
-import sh.kakarot.trenchr.domain.AlertType
 import sh.kakarot.trenchr.domain.ChartRange
 import sh.kakarot.trenchr.domain.ClipboardCandidate
+import sh.kakarot.trenchr.domain.ContractSafety
+import sh.kakarot.trenchr.domain.ExitLiquidityRadar
+import sh.kakarot.trenchr.domain.ExitVerdict
 import sh.kakarot.trenchr.domain.MarketTab
 import sh.kakarot.trenchr.domain.MarketToken
 import sh.kakarot.trenchr.domain.OhlcvCandle
-import sh.kakarot.trenchr.domain.PriceAlert
 import sh.kakarot.trenchr.domain.SwapQuote
 import sh.kakarot.trenchr.domain.SwapSide
 import sh.kakarot.trenchr.domain.TokenDetail
@@ -123,6 +125,27 @@ private val sampleCandles = List(32) { i ->
     )
 }
 
+private val sampleExitRadar = ExitLiquidityRadar(
+    verdict = ExitVerdict.CROWDED,
+    headline = "Crowded exit — 8/10 top winners exited at 3.8x below live price",
+    tradersAnalyzed = 10,
+    winnersHoldingCount = 2,
+    winnersExitedCount = 8,
+    winnersAvgEntryUsd = 0.204,
+    priceVsWinnersMultiple = 3.8,
+)
+
+private val sampleSafety = ContractSafety(
+    mintAuthorityActive = false,
+    freezeAuthorityActive = false,
+    lockedLiquidityPct = 98.5,
+    poolCreatedAt = "2026-08-12T10:00:00Z",
+    poolAgeHours = 2850.0,
+    devHoldingPct = 0.4,
+    launchpadGraduationPct = 100.0,
+    launchpadCompleted = true,
+)
+
 private val samplePortfolio = WalletPortfolio(
     address = "EwCqSu64PWGVE74qtKMBPSPjNPagFW3CTFTqxS9VntGU",
     skrDomain = "kakarot.skr",
@@ -133,11 +156,11 @@ private val samplePortfolio = WalletPortfolio(
     unrealizedPnlUsd = 892.15,
     totalPnlUsd = 4_302.35,
     holdings = listOf(
-        WalletHolding("So11111111111111111111111111111111111111112", "SOL", "Solana", null, 142.5, 60.12, 8567.10, 4.82, 9),
-        WalletHolding(sampleTokens[0].mint, "PIPPIN", "Pippin", null, 18500.0, 0.2418, 4473.30, 34.18, 6),
-        WalletHolding(sampleTokens[1].mint, "BONK", "Bonk", null, 965_000_000.0, 0.000001843, 1780.05, 14.52, 5),
+        WalletHolding("So11111111111111111111111111111111111111112", "SOL", "Solana", null, 142.5, 60.12, 8567.10, 4.82, 9, averageBuyPriceUsd = 54.20),
+        WalletHolding(sampleTokens[0].mint, "PIPPIN", "Pippin", null, 18500.0, 0.2418, 4473.30, 34.18, 6, averageBuyPriceUsd = 0.194),
+        WalletHolding(sampleTokens[1].mint, "BONK", "Bonk", null, 965_000_000.0, 0.000001843, 1780.05, 14.52, 5, averageBuyPriceUsd = 0.00000151),
     ),
-    updatedAt = "2026-12-06T13:55:00Z",
+    updatedAt = "2026-12-08T13:55:00Z",
 )
 
 @Composable
@@ -145,12 +168,13 @@ private fun PreviewScaffold(state: TrenchrUiState) {
     TrenchrTheme {
         TrenchrAppScaffold(
             state = state,
+            hasCameraPermission = true,
             onSelectNavTab = {},
             onSelectMarketTab = {},
             onSearchQueryChange = {},
             onSubmitSearch = {},
             onClearSearch = {},
-            onScanImageClick = {},
+            onOpenCameraScanner = {},
             onOpenClipboardCandidate = {},
             onDismissClipboardCandidate = {},
             onRefreshMarkets = {},
@@ -215,20 +239,22 @@ fun TokenDetailScreenPreview() {
                 holderCount = 48_920,
                 holderDelta7dPct = 6.4,
                 topTraders = listOf(
-                    TopTrader("9PHm2cYU8DhwBrbRsqqAjhW9uXVrNR1RaLsvo9oGVeaq", 142_800.0, 24_000.0, 88_000.0, 230_800.0, 14, 21),
-                    TopTrader("EmDewJpfQaxWqxthX1FUyBCCPNGt8Ac5ek4M4pnGTgxC", 68_400.0, null, 41_200.0, 109_600.0, 8, 12),
+                    TopTrader("9PHm2cYU8DhwBrbRsqqAjhW9uXVrNR1RaLsvo9oGVeaq", 142_800.0, 24_000.0, 88_000.0, 230_800.0, 14, 21, averageBuyPriceUsd = 0.062, stillHolding = true),
+                    TopTrader("EmDewJpfQaxWqxthX1FUyBCCPNGt8Ac5ek4M4pnGTgxC", 68_400.0, null, 41_200.0, 109_600.0, 8, 12, averageBuyPriceUsd = 0.084, stillHolding = false),
                 ),
                 recentWhaleTrades = emptyList(),
                 insights = listOf(
                     TokenInsight(
                         title = "Solana DEX spot volume climbs 14% intraday",
                         description = "Active memecoin pools on Raydium and Meteora led Solana order flow over the past 24 hours.",
-                        postedAt = "2026-12-06T12:00:00Z",
+                        postedAt = "2026-12-08T12:00:00Z",
                         isTokenSpecific = false,
                     ),
                 ),
                 gtScore = 88.0,
-                updatedAt = "2026-12-06T13:55:00Z",
+                exitRadar = sampleExitRadar,
+                safety = sampleSafety,
+                updatedAt = "2026-12-08T13:55:00Z",
             ),
             heldHolding = samplePortfolio.holdings[1],
             selectedRange = ChartRange.H24,
@@ -246,21 +272,23 @@ fun TokenDetailScreenPreview() {
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFF111113, widthDp = 393, heightDp = 560)
+@Preview(showBackground = true, backgroundColor = 0xFF111113, widthDp = 393, heightDp = 640)
 @Composable
 fun SwapSheetPreview() {
     TrenchrTheme {
         SwapSheetBody(
             token = sampleTokens[0],
-            swapSide = SwapSide.SELL,
-            amountText = "9250.00",
+            exitRadar = sampleExitRadar,
+            safety = sampleSafety,
+            swapSide = SwapSide.BUY,
+            amountText = "0.5",
             heldBalance = 18500.0,
             slippageBps = 50,
             quote = SwapQuote(
-                inputMint = sampleTokens[0].mint,
-                outputMint = "So11111111111111111111111111111111111111112",
-                inAmount = "9250000000",
-                outAmount = "37180000000",
+                inputMint = "So11111111111111111111111111111111111111112",
+                outputMint = sampleTokens[0].mint,
+                inAmount = "500000000",
+                outAmount = "124500000",
                 priceImpactPct = 0.22,
                 slippageBps = 50,
                 routeLabels = listOf("Raydium", "Meteora"),
@@ -280,24 +308,24 @@ fun SwapSheetPreview() {
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFF111113, widthDp = 393, heightDp = 540)
+@Preview(showBackground = true, backgroundColor = 0xFF000000, widthDp = 393, heightDp = 852)
 @Composable
-fun WalletXRayPreview() {
-    TrenchrTheme {
-        WalletXRaySheetBody(
-            traderAddress = "9PHm2cYU8DhwBrbRsqqAjhW9uXVrNR1RaLsvo9oGVeaq",
-            portfolio = samplePortfolio.copy(
-                address = "9PHm2cYU8DhwBrbRsqqAjhW9uXVrNR1RaLsvo9oGVeaq",
+fun WalletWatchModePreview() {
+    PreviewScaffold(
+        TrenchrUiState(
+            activeNavTab = TrenchrTab.WALLET,
+            walletAddress = null,
+            walletAvailability = WalletAvailability.CERTIFIED,
+            watchWalletQuery = "8dEk1NCgwiubVkGFR2sFFZjfnjHtunneJFydwZUFSSAN",
+            watchedPortfolio = samplePortfolio.copy(
+                address = "8dEk1NCgwiubVkGFR2sFFZjfnjHtunneJFydwZUFSSAN",
                 skrDomain = null,
-                totalBalanceUsd = 842_500.0,
-                realizedPnlUsd = 142_800.0,
+                totalBalanceUsd = 3_012.40,
+                realizedPnlUsd = 8_785.10,
+                unrealizedPnlUsd = 412.50,
             ),
-            isLoading = false,
-            errorMessage = null,
-            onSelectHolding = {},
-            onDismiss = {},
         )
-    }
+    )
 }
 
 @Preview(showBackground = true, backgroundColor = 0xFF000000, widthDp = 393, heightDp = 852)
@@ -307,6 +335,7 @@ fun WalletConnectedPreview() {
         TrenchrUiState(
             activeNavTab = TrenchrTab.WALLET,
             walletAddress = samplePortfolio.address,
+            walletAvailability = WalletAvailability.CERTIFIED,
             skrDomain = samplePortfolio.skrDomain,
             hasSgt = true,
             walletPortfolio = samplePortfolio,

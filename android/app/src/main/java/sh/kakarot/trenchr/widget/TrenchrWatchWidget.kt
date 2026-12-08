@@ -116,10 +116,10 @@ class TrenchrWatchWidget : GlanceAppWidget() {
                 )
                 Spacer(modifier = GlanceModifier.defaultWeight())
                 Text(
-                    text = "Trenchr",
+                    text = "Trenchr · CoinGecko API",
                     style = TextStyle(
-                        color = ColorProvider(Color(0xFF71717A)),
-                        fontSize = 11.sp,
+                        color = ColorProvider(Color(0xFF94949D)),
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Medium,
                     ),
                 )

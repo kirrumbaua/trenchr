@@ -18,6 +18,8 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.solanamobile.seekerconnect.compose.SeekerConnectDialogs
@@ -28,13 +30,21 @@ import sh.kakarot.trenchr.worker.NotificationHelper
 
 class MainActivity : ComponentActivity() {
     private val viewModel: TrenchrViewModel by viewModels()
+    private var hasCameraPermission by mutableStateOf(false)
 
     private val imagePickerLauncher = registerForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
+            viewModel.dismissCameraScanner()
             viewModel.handleSharedImageUri(uri)
         }
+    }
+
+    private val cameraPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasCameraPermission = granted
     }
 
     private val notificationPermissionLauncher = registerForActivityResult(
@@ -43,6 +53,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        hasCameraPermission = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.CAMERA,
+        ) == PackageManager.PERMISSION_GRANTED
+
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -53,18 +68,49 @@ class MainActivity : ComponentActivity() {
             TrenchrTheme {
                 val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-                BackHandler(enabled = state.showTokenDetail) {
-                    viewModel.closeTokenDetail()
+                // Complete predictive Android Back stack (never traps or hijacks system Back)
+                val canHandleBack = state.showCameraScanner ||
+                    state.showSwapSheet ||
+                    state.showAlertSheet ||
+                    state.xrayWalletAddress != null ||
+                    state.showTokenDetail ||
+                    state.activeNavTab != TrenchrTab.MARKETS
+
+                BackHandler(enabled = canHandleBack) {
+                    when {
+                        state.showCameraScanner -> viewModel.dismissCameraScanner()
+                        state.showSwapSheet -> viewModel.dismissSwapSheet()
+                        state.showAlertSheet -> viewModel.dismissAlertSheet()
+                        state.xrayWalletAddress != null -> viewModel.dismissTraderXRay()
+                        state.showTokenDetail -> viewModel.closeTokenDetail()
+                        state.activeNavTab != TrenchrTab.MARKETS -> viewModel.selectNavTab(TrenchrTab.MARKETS)
+                    }
                 }
 
                 TrenchrAppScaffold(
                     state = state,
+                    hasCameraPermission = hasCameraPermission,
                     onSelectNavTab = viewModel::selectNavTab,
                     onSelectMarketTab = viewModel::selectMarketTab,
                     onSearchQueryChange = viewModel::onSearchQueryChange,
                     onSubmitSearch = viewModel::submitSearch,
                     onClearSearch = viewModel::clearSearch,
-                    onScanImageClick = {
+                    onOpenCameraScanner = {
+                        hasCameraPermission = ContextCompat.checkSelfPermission(
+                            this,
+                            Manifest.permission.CAMERA,
+                        ) == PackageManager.PERMISSION_GRANTED
+                        viewModel.openCameraScanner()
+                        if (!hasCameraPermission) {
+                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                        }
+                    },
+                    onRequestCameraPermission = {
+                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                    },
+                    onDismissCameraScanner = viewModel::dismissCameraScanner,
+                    onCameraScanDetected = viewModel::onCameraScanDetected,
+                    onPickGalleryImage = {
                         imagePickerLauncher.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
@@ -105,6 +151,10 @@ class MainActivity : ComponentActivity() {
                     onSelectCluster = viewModel::selectCluster,
                     onHoldingClick = viewModel::openHolding,
                     onSellHoldingClick = viewModel::sellHolding,
+                    onWatchWalletQueryChange = viewModel::onWatchWalletQueryChange,
+                    onSubmitWatchWallet = viewModel::submitWatchWallet,
+                    onWatchPresetWallet = viewModel::watchWalletByQuery,
+                    onClearWatchedWallet = viewModel::clearWatchedWallet,
                 )
                 SeekerConnectDialogs(viewModel.dialogs)
             }
@@ -148,7 +198,6 @@ class MainActivity : ComponentActivity() {
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
 
-        // Deep link from triggered push alert (opens straight to Sell) or Glance Home-Screen Widget
         val deepMint = intent.getStringExtra(NotificationHelper.EXTRA_OPEN_MINT)
         if (!deepMint.isNullOrBlank()) {
             val openSwap = intent.getBooleanExtra(NotificationHelper.EXTRA_OPEN_SWAP, false)
@@ -159,7 +208,6 @@ class MainActivity : ComponentActivity() {
             return
         }
 
-        // Silent Android Share Sheet (ACTION_SEND from X, Telegram, Discord, Photos)
         if (intent.action != Intent.ACTION_SEND) return
         val mime = intent.type.orEmpty()
         when {

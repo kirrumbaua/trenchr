@@ -111,4 +111,22 @@ object Formatters {
         if (addr.length <= 10) return addr
         return "${addr.take(4)}...${addr.takeLast(4)}"
     }
+
+    fun formatPoolAge(hours: Double?): String {
+        if (hours == null || !hours.isFinite() || hours < 0.0) return "--"
+        return when {
+            hours < 1.0 -> "<1h"
+            hours < 48.0 -> "${hours.toInt()}h"
+            else -> "${(hours / 24.0).toInt()}d"
+        }
+    }
+
+    fun formatEntryMultiple(multiple: Double?): String {
+        if (multiple == null || !multiple.isFinite() || multiple <= 0.0) return "--"
+        return if (multiple < 1.0) {
+            String.format(Locale.US, "%.2fx (below winners)", multiple)
+        } else {
+            String.format(Locale.US, "%.1fx above winners", multiple)
+        }
+    }
 }

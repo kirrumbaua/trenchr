@@ -38,39 +38,42 @@ release:
     - purpose: screenshot
       uri: ./media/screenshot-2-token-detail.png
     - purpose: screenshot
-      uri: ./media/screenshot-3-swap.png
+      uri: ./media/screenshot-3-wallet.png
     - purpose: screenshot
       uri: ./media/screenshot-4-swap-sheet.png
   files:
     - purpose: install
-      uri: ../android/app/build/outputs/apk/release/app-release.apk
+      uri: ../trenchr-v1.2.0-release.apk
   catalog:
     en-US:
       name: Trenchr
-      short_description: Pocket Solana alpha, haptic charts, alerts & 1-tap swaps.
+      short_description: Exit-Liquidity Radar, camera lens & 1-tap Solana swaps.
       long_description: >-
         Trenchr is a native Kotlin and Jetpack Compose Solana mobile trading companion built for
-        Solana Seeker. Track live Solana trending pools, 24h volume leaders, and gainers powered by
-        CoinGecko Pro; scrub interactive OHLCV charts with haptic feedback; catch copied contract
-        addresses or share screenshots directly from X and Telegram via Android Share Sheet;
-        inspect profitable top-trader wallets in one tap; arm 1-tap AFK Exit Guard push alerts
-        (+50% TP, -20% SL, -25% pool rug) with a Glance home-screen widget; and execute Buy/Sell
-        swaps through Jupiter v1 and Mobile Wallet Adapter with .skr domain and Seeker Genesis
-        Token (SGT) support.
+        Solana Seeker. Point the live CameraX QR and OCR lens at any token QR code, chart, or
+        contract address—or share screenshots from X and Telegram—to open Trenchr's Exit-Liquidity
+        Radar powered by CoinGecko Pro. Compare live price directly against top-10 winners'
+        weighted entry cost basis on a haptic-scrubbable OHLCV chart, inspect mint and freeze
+        authorities, locked liquidity, pool age, and dev supply, review pre-swap Swap Guard
+        warnings with live Jupiter v1 routing, arm 1-tap AFK Exit Guard push alerts (unlimited
+        slots for verified Seeker Genesis Token owners) with a Glance home-screen widget, and
+        connect via Seeker Connect or explore any .skr domain and wallet in Watch Mode.
       new_in_version: >-
-        v1.1.5: Hardened Mobile Wallet Adapter transport (TrenchrMwaLink) for singleTask wallets
-        with instant snap-back and transient post-resume DNS retry, strict application/json Digital
-        Asset Links verification, clickable Top Trader Wallet X-Ray, Clipboard Solana CA catcher,
-        full Buy/Sell Jupiter v1 swaps, 3-Signal Entry Read, 1-Tap AFK Exit Guard, and SWR + Coil
-        disk caching.
+        v1.2.0: Live CameraX + ML Kit Barcode & OCR token lens, Exit-Liquidity Radar fusing
+        top-10 winners' weighted average entry with 4-check contract safety, dashed smart-money
+        cost-basis line with haptic detent on OHLCV charts, pre-swap Swap Guard warnings inside
+        Jupiter swap sheets, official SeekerConnectButton & SeekerConnectDialogs, server-verified
+        Seeker Genesis Token (SGT) unlimited alert slots, Zero-Wallet-Wall .skr & Whale Watch
+        Mode, adaptive Material 3 navigation, and R8 release optimization.
       saga_features: >-
-        Native Mobile Wallet Adapter / Seeker Connect signing, Seeker Genesis Token (SGT) SIWS
-        verification, .skr domain resolution, Android Share Sheet OCR-to-Trade, Glance home-screen
-        widget, and haptic OHLCV chart scrubbing.
+        Seeker Connect SDK & Seed Vault signing, Seeker Genesis Token (SGT) SIWS verification for
+        unlimited Exit-Guard alert slots, .skr domain forward/reverse resolution, live CameraX
+        QR & OCR lens, Android Share Sheet OCR-to-Trade, Glance home-screen widget, and haptic
+        OHLCV cost-basis scrubbing.
   android_details:
     android_package: sh.kakarot.trenchr
-    version_code: 7
-    version: 1.1.5
+    version_code: 8
+    version: 1.2.0
     min_sdk: 26
     target_sdk: 37
     cert_fingerprint: 80:DC:8A:56:7D:C5:AC:D4:D9:32:B3:46:A5:05:47:F6:FC:9D:EF:E1:1C:89:4C:A5:E4:E2:AA:9E:0B:D3:59:56
@@ -78,16 +81,24 @@ release:
       - en-US
     permissions:
       - android.permission.INTERNET
+      - android.permission.CAMERA
       - android.permission.VIBRATE
       - android.permission.POST_NOTIFICATIONS
 
 solana_mobile_dapp_publisher_portal:
   google_store_package: ""
   testing_instructions: >-
-    1. Open Trenchr and browse live Trending, Volume, and Gainers Solana pools (CoinGecko Pro).
-    2. Tap any runner to scrub the interactive OHLCV chart across 1H/24H/7D/30D, check the
-       3-Signal Entry Read, and tap any Top Trader row to inspect their Solana bags.
-    3. Tap Swap to test live Jupiter v1 Buy/Sell quotes and Mobile Wallet Adapter / Seeker Connect.
-    4. Tap Guard / Alert to arm 1-Tap Exit Guard push alerts or add the Trenchr Watch home widget.
-    5. Copy any Solana CA or Share any token screenshot from X/Telegram/Photos directly to Trenchr.
-    6. Connect a wallet on the Wallet tab to view live balances, PnL, .skr domain, and SGT status.
+    1. Open Trenchr to browse live Solana Trending, Volume, and Gainers pools powered by CoinGecko
+       Pro, or tap the bottom-right Scan FAB to test the CameraX QR & OCR lens (or pick a chart
+       screenshot from the gallery).
+    2. Tap any Solana token to inspect the Exit-Liquidity Radar (top-10 winners holding vs exited,
+       weighted avg entry cost basis vs live price, mint/freeze authority, locked liquidity, pool
+       age, and dev %), scrub the haptic OHLCV chart across the dashed Winners avg line, and tap
+       any Top Trader row for Wallet X-Ray.
+    3. Tap Swap to inspect the pre-swap Swap Guard banner alongside live Jupiter v1 quotes and
+       slippage controls.
+    4. Tap Exit Guard to arm +50% TP, -20% SL, and -25% pool rug alerts (3 standard slots;
+       unlimited when Seeker SGT is verified) or pin the token to the Glance home-screen widget.
+    5. Open the Wallet tab to test Seeker Connect / Mobile Wallet Adapter signing, or use Watch
+       Mode with any .skr domain, Solana address, or 1-tap live trader presets without connecting
+       a wallet.

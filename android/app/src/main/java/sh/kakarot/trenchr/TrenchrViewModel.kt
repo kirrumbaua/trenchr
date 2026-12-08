@@ -13,8 +13,8 @@ import com.solanamobile.seekerconnect.DappIdentity
 import com.solanamobile.seekerconnect.SeekerConnect
 import com.solanamobile.seekerconnect.SeekerConnectConfig
 import com.solanamobile.seekerconnect.SeekerConnectException
-import com.solanamobile.seekerconnect.SeekerConnectPresenter
 import com.solanamobile.seekerconnect.SeekerSignInPayload
+import com.solanamobile.seekerconnect.WalletAvailability
 import com.solanamobile.seekerconnect.android.SharedPreferencesAuthorizationCache
 import com.solanamobile.seekerconnect.compose.SeekerConnectDialogState
 import java.util.Locale
@@ -95,13 +95,16 @@ data class TrenchrUiState(
     val xrayPortfolio: WalletPortfolio? = null,
     val isLoadingXRay: Boolean = false,
     val xrayError: String? = null,
+    // Live Camera QR + OCR Lens
+    val showCameraScanner: Boolean = false,
     // Alerts
     val showAlertSheet: Boolean = false,
     val alerts: List<PriceAlert> = emptyList(),
     val isCheckingAlerts: Boolean = false,
     val alertsNotice: String? = null,
-    // Wallet
+    // Wallet + Zero-Wallet-Wall .skr Watch Mode
     val walletAddress: String? = null,
+    val walletAvailability: WalletAvailability = WalletAvailability.NONE,
     val skrDomain: String? = null,
     val hasSgt: Boolean = false,
     val cluster: String = "mainnet",
@@ -110,6 +113,10 @@ data class TrenchrUiState(
     val isLoadingPortfolio: Boolean = false,
     val walletNotice: String? = null,
     val walletError: String? = null,
+    val watchWalletQuery: String = "",
+    val watchedPortfolio: WalletPortfolio? = null,
+    val isLoadingWatchWallet: Boolean = false,
+    val watchWalletError: String? = null,
 )
 
 class TrenchrViewModel(application: Application) : AndroidViewModel(application) {
@@ -149,6 +156,7 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
     init {
         NotificationHelper.ensureChannel(application)
         AlertCheckWorker.schedulePeriodic(application)
+        _uiState.update { it.copy(walletAvailability = seekerConnect.walletAvailability()) }
         observeWalletAuth()
         viewModelScope.launch { seekerConnect.restore() }
 
@@ -180,7 +188,7 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
             ),
             TrenchrMwaLink(app),
             SharedPreferencesAuthorizationCache(app),
-            SeekerConnectPresenter.None,
+            dialogs,
         )
     }
 
@@ -801,10 +809,98 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(showAlertSheet = false) }
     }
 
+    fun openCameraScanner() {
+        _uiState.update { it.copy(showCameraScanner = true) }
+    }
+
+    fun dismissCameraScanner() {
+        _uiState.update { it.copy(showCameraScanner = false) }
+    }
+
+    fun onCameraScanDetected(rawText: String) {
+        _uiState.update { it.copy(showCameraScanner = false) }
+        val skr = ShareExtractor.extractSkrDomain(rawText)
+        if (skr != null) {
+            _uiState.update { it.copy(activeNavTab = TrenchrTab.WALLET, showTokenDetail = false) }
+            watchWalletByQuery(skr)
+            return
+        }
+        val query = ShareExtractor.extractTokenQuery(rawText) ?: rawText.trim()
+        if (query.isNotBlank()) {
+            openTokenByQuery(query)
+        }
+    }
+
+    fun onWatchWalletQueryChange(query: String) {
+        _uiState.update { it.copy(watchWalletQuery = query, watchWalletError = null) }
+    }
+
+    fun submitWatchWallet() {
+        val q = _uiState.value.watchWalletQuery.trim()
+        if (q.isBlank()) return
+        watchWalletByQuery(q)
+    }
+
+    fun watchWalletByQuery(query: String) {
+        val cleaned = query.trim()
+        if (cleaned.isBlank()) return
+        _uiState.update {
+            it.copy(
+                watchWalletQuery = cleaned,
+                isLoadingWatchWallet = true,
+                watchWalletError = null,
+            )
+        }
+        viewModelScope.launch {
+            runCatching { api.fetchWalletPortfolio(cleaned) }
+                .onSuccess { p ->
+                    memWallets[p.address] = System.currentTimeMillis() to p
+                    _uiState.update {
+                        it.copy(
+                            watchedPortfolio = p,
+                            isLoadingWatchWallet = false,
+                            watchWalletError = null,
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isLoadingWatchWallet = false,
+                            watchWalletError = err.message ?: "Could not look up wallet or .skr domain",
+                        )
+                    }
+                }
+        }
+    }
+
+    fun clearWatchedWallet() {
+        _uiState.update {
+            it.copy(
+                watchWalletQuery = "",
+                watchedPortfolio = null,
+                watchWalletError = null,
+                isLoadingWatchWallet = false,
+            )
+        }
+    }
+
     fun armExitGuard() {
         val token = _uiState.value.activeTokenDetail?.token ?: return
         val bundle = AlertEvaluator.buildExitGuardAlerts(token)
         if (bundle.isEmpty()) return
+
+        val activeCount = _uiState.value.alerts.count { it.enabled && it.triggeredAt == null }
+        if (!AlertEvaluator.canAddAlerts(activeCount, bundle.size, _uiState.value.hasSgt)) {
+            _uiState.update {
+                it.copy(
+                    showAlertSheet = false,
+                    alertsNotice = "Standard limit is 3 active alerts. Verify Seeker SGT in Wallet for unlimited Exit Guards.",
+                )
+            }
+            Haptics.warning(getApplication())
+            return
+        }
 
         // Optimistic UI update immediately
         val updated = bundle + _uiState.value.alerts
@@ -825,6 +921,17 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
 
     fun saveAlert(type: AlertType, targetValue: Double) {
         val token = _uiState.value.activeTokenDetail?.token ?: return
+        val activeCount = _uiState.value.alerts.count { it.enabled && it.triggeredAt == null }
+        if (!AlertEvaluator.canAddAlerts(activeCount, 1, _uiState.value.hasSgt)) {
+            _uiState.update {
+                it.copy(
+                    showAlertSheet = false,
+                    alertsNotice = "Standard limit is 3 active alerts. Verify Seeker SGT in Wallet for unlimited alerts.",
+                )
+            }
+            Haptics.warning(getApplication())
+            return
+        }
         val alert = PriceAlert(
             id = UUID.randomUUID().toString(),
             mint = token.mint,

@@ -15,6 +15,9 @@ import sh.kakarot.trenchr.BuildConfig
 import sh.kakarot.trenchr.TrenchrApp
 import sh.kakarot.trenchr.domain.AlertTokenSnapshot
 import sh.kakarot.trenchr.domain.ChartRange
+import sh.kakarot.trenchr.domain.ContractSafety
+import sh.kakarot.trenchr.domain.ExitLiquidityRadar
+import sh.kakarot.trenchr.domain.ExitVerdict
 import sh.kakarot.trenchr.domain.MarketTab
 import sh.kakarot.trenchr.domain.MarketToken
 import sh.kakarot.trenchr.domain.OhlcvCandle
@@ -148,6 +151,8 @@ class TrenchrApiClient(
                             totalSellUsd = t.optDouble("totalSellUsd", 0.0),
                             buyCount = t.optInt("buyCount", 0),
                             sellCount = t.optInt("sellCount", 0),
+                            averageBuyPriceUsd = t.optDoubleOrNull("averageBuyPriceUsd"),
+                            stillHolding = t.optBoolean("stillHolding", false),
                         )
                     )
                 }
@@ -189,6 +194,40 @@ class TrenchrApiClient(
             }
         }
 
+        val radarObj = obj.optJSONObject("exitRadar")
+        val exitRadar = if (radarObj != null) {
+            val verdict = runCatching {
+                ExitVerdict.valueOf(radarObj.optString("verdict", "MIXED").uppercase())
+            }.getOrDefault(ExitVerdict.MIXED)
+            ExitLiquidityRadar(
+                verdict = verdict,
+                headline = radarObj.optString("headline", "Neutral entry — monitor live pool flow"),
+                tradersAnalyzed = radarObj.optInt("tradersAnalyzed", 0),
+                winnersHoldingCount = radarObj.optInt("winnersHoldingCount", 0),
+                winnersExitedCount = radarObj.optInt("winnersExitedCount", 0),
+                winnersAvgEntryUsd = radarObj.optDoubleOrNull("winnersAvgEntryUsd"),
+                priceVsWinnersMultiple = radarObj.optDoubleOrNull("priceVsWinnersMultiple"),
+            )
+        } else {
+            ExitLiquidityRadar()
+        }
+
+        val safetyObj = obj.optJSONObject("safety")
+        val safety = if (safetyObj != null) {
+            ContractSafety(
+                mintAuthorityActive = safetyObj.optBooleanOrNull("mintAuthorityActive"),
+                freezeAuthorityActive = safetyObj.optBooleanOrNull("freezeAuthorityActive"),
+                lockedLiquidityPct = safetyObj.optDoubleOrNull("lockedLiquidityPct"),
+                poolCreatedAt = safetyObj.optStringOrNull("poolCreatedAt"),
+                poolAgeHours = safetyObj.optDoubleOrNull("poolAgeHours"),
+                devHoldingPct = safetyObj.optDoubleOrNull("devHoldingPct"),
+                launchpadGraduationPct = safetyObj.optDoubleOrNull("launchpadGraduationPct"),
+                launchpadCompleted = safetyObj.optBooleanOrNull("launchpadCompleted"),
+            )
+        } else {
+            ContractSafety()
+        }
+
         return TokenDetail(
             token = token,
             range = range,
@@ -201,6 +240,8 @@ class TrenchrApiClient(
             recentWhaleTrades = recentWhaleTrades,
             insights = insights,
             gtScore = obj.optDoubleOrNull("gtScore"),
+            exitRadar = exitRadar,
+            safety = safety,
             updatedAt = obj.optString("updatedAt"),
         )
     }
@@ -264,6 +305,9 @@ class TrenchrApiClient(
                             valueUsd = h.optDouble("valueUsd", 0.0),
                             priceChange24h = h.optDoubleOrNull("priceChange24h"),
                             decimals = h.optInt("decimals", 6),
+                            averageBuyPriceUsd = h.optDoubleOrNull("averageBuyPriceUsd"),
+                            realizedPnlUsd = h.optDoubleOrNull("realizedPnlUsd"),
+                            unrealizedPnlUsd = h.optDoubleOrNull("unrealizedPnlUsd"),
                         )
                     )
                 }
@@ -418,5 +462,10 @@ class TrenchrApiClient(
     private fun JSONObject.optIntOrNull(key: String): Int? {
         if (!has(key) || isNull(key)) return null
         return runCatching { getInt(key) }.getOrNull()
+    }
+
+    private fun JSONObject.optBooleanOrNull(key: String): Boolean? {
+        if (!has(key) || isNull(key)) return null
+        return runCatching { getBoolean(key) }.getOrNull()
     }
 }

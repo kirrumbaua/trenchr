@@ -77,6 +77,36 @@ data class TopTrader(
     val totalSellUsd: Double,
     val buyCount: Int,
     val sellCount: Int,
+    val averageBuyPriceUsd: Double? = null,
+    val stillHolding: Boolean = false,
+)
+
+enum class ExitVerdict {
+    EARLY,
+    MIXED,
+    CROWDED,
+    DANGER,
+}
+
+data class ExitLiquidityRadar(
+    val verdict: ExitVerdict = ExitVerdict.MIXED,
+    val headline: String = "Neutral entry — monitor live pool flow",
+    val tradersAnalyzed: Int = 0,
+    val winnersHoldingCount: Int = 0,
+    val winnersExitedCount: Int = 0,
+    val winnersAvgEntryUsd: Double? = null,
+    val priceVsWinnersMultiple: Double? = null,
+)
+
+data class ContractSafety(
+    val mintAuthorityActive: Boolean? = null,
+    val freezeAuthorityActive: Boolean? = null,
+    val lockedLiquidityPct: Double? = null,
+    val poolCreatedAt: String? = null,
+    val poolAgeHours: Double? = null,
+    val devHoldingPct: Double? = null,
+    val launchpadGraduationPct: Double? = null,
+    val launchpadCompleted: Boolean? = null,
 )
 
 data class PoolTrade(
@@ -106,6 +136,8 @@ data class TokenDetail(
     val recentWhaleTrades: List<PoolTrade>,
     val insights: List<TokenInsight>,
     val gtScore: Double?,
+    val exitRadar: ExitLiquidityRadar = ExitLiquidityRadar(),
+    val safety: ContractSafety = ContractSafety(),
     val updatedAt: String,
 )
 
@@ -130,6 +162,9 @@ data class WalletHolding(
     val valueUsd: Double,
     val priceChange24h: Double?,
     val decimals: Int,
+    val averageBuyPriceUsd: Double? = null,
+    val realizedPnlUsd: Double? = null,
+    val unrealizedPnlUsd: Double? = null,
 )
 
 data class WalletPortfolio(

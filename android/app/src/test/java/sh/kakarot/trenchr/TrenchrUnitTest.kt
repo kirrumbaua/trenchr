@@ -9,10 +9,16 @@ import org.junit.Test
 import sh.kakarot.trenchr.domain.AlertEvaluator
 import sh.kakarot.trenchr.domain.AlertTokenSnapshot
 import sh.kakarot.trenchr.domain.AlertType
+import sh.kakarot.trenchr.domain.ContractSafety
+import sh.kakarot.trenchr.domain.ExitLiquidityRadar
+import sh.kakarot.trenchr.domain.ExitVerdict
 import sh.kakarot.trenchr.domain.Formatters
+import sh.kakarot.trenchr.domain.GuardLevel
 import sh.kakarot.trenchr.domain.MarketToken
 import sh.kakarot.trenchr.domain.PriceAlert
 import sh.kakarot.trenchr.domain.ShareExtractor
+import sh.kakarot.trenchr.domain.SwapGuardEvaluator
+import sh.kakarot.trenchr.domain.SwapQuote
 import sh.kakarot.trenchr.util.TrenchrMwaLink
 
 class TrenchrUnitTest {
@@ -160,5 +166,123 @@ class TrenchrUnitTest {
                 sessionEstablished = false,
             )
         )
+    }
+
+    @Test
+    fun evaluatesSwapGuardAcrossAuthoritiesExitLiquidityAndImpact() {
+        val dangerSafety = ContractSafety(
+            mintAuthorityActive = true,
+            freezeAuthorityActive = false,
+            lockedLiquidityPct = 0.0,
+            poolCreatedAt = null,
+            poolAgeHours = 2.0,
+            devHoldingPct = 14.0,
+            launchpadGraduationPct = null,
+            launchpadCompleted = null,
+        )
+        val dangerRadar = ExitLiquidityRadar(
+            verdict = ExitVerdict.DANGER,
+            headline = "Danger — active mint authority",
+            tradersAnalyzed = 10,
+            winnersHoldingCount = 6,
+            winnersExitedCount = 4,
+            winnersAvgEntryUsd = 0.01,
+            priceVsWinnersMultiple = 1.1,
+        )
+        val lowImpactQuote = SwapQuote(
+            inputMint = "So11111111111111111111111111111111111111112",
+            outputMint = "Mint111111111111111111111111111111111111111",
+            inAmount = "500000000",
+            outAmount = "100000",
+            priceImpactPct = 0.25,
+            slippageBps = 50,
+            routeLabels = listOf("Raydium"),
+            rawQuoteJson = "{}",
+        )
+        val dangerGuard = SwapGuardEvaluator.evaluate(dangerRadar, dangerSafety, lowImpactQuote)
+        assertEquals(GuardLevel.DANGER, dangerGuard.level)
+        assertTrue(dangerGuard.requiresWarningHaptic)
+        assertTrue(dangerGuard.reasons.any { it.contains("mint", ignoreCase = true) })
+
+        val cleanSafety = ContractSafety(
+            mintAuthorityActive = false,
+            freezeAuthorityActive = false,
+            lockedLiquidityPct = 100.0,
+            poolCreatedAt = null,
+            poolAgeHours = 1480.0,
+            devHoldingPct = 0.0,
+            launchpadGraduationPct = null,
+            launchpadCompleted = true,
+        )
+        val crowdedRadar = ExitLiquidityRadar(
+            verdict = ExitVerdict.CROWDED,
+            headline = "Exit risk — 9/10 top winners out (2.7x above entry)",
+            tradersAnalyzed = 10,
+            winnersHoldingCount = 1,
+            winnersExitedCount = 9,
+            winnersAvgEntryUsd = 0.0047,
+            priceVsWinnersMultiple = 2.72,
+        )
+        val highImpactQuote = lowImpactQuote.copy(priceImpactPct = 4.2)
+        val cautionGuard = SwapGuardEvaluator.evaluate(crowdedRadar, cleanSafety, highImpactQuote)
+        assertEquals(GuardLevel.CAUTION, cautionGuard.level)
+        assertTrue(cautionGuard.requiresWarningHaptic)
+        assertTrue(cautionGuard.reasons.any { it.contains("9/10") })
+        assertTrue(cautionGuard.reasons.any { it.contains("2.7x above") })
+        assertTrue(cautionGuard.reasons.any { it.contains("4.20%") })
+
+        val retracedCrowded = crowdedRadar.copy(priceVsWinnersMultiple = 0.25)
+        val retracedGuard = SwapGuardEvaluator.evaluate(retracedCrowded, cleanSafety, lowImpactQuote)
+        assertTrue(retracedGuard.reasons.any { it.contains("75% below") })
+        assertFalse(retracedGuard.reasons.any { it.contains("above", ignoreCase = true) })
+
+        val earlyRadar = ExitLiquidityRadar(
+            verdict = ExitVerdict.EARLY,
+            headline = "Early entry — 7/10 top winners still holding",
+            tradersAnalyzed = 10,
+            winnersHoldingCount = 7,
+            winnersExitedCount = 3,
+            winnersAvgEntryUsd = 0.009,
+            priceVsWinnersMultiple = 1.12,
+        )
+        val safeGuard = SwapGuardEvaluator.evaluate(earlyRadar, cleanSafety, lowImpactQuote)
+        assertEquals(GuardLevel.SAFE, safeGuard.level)
+        assertFalse(safeGuard.requiresWarningHaptic)
+    }
+
+    @Test
+    fun enforcesSgtAlertSlotEntitlement() {
+        assertTrue(AlertEvaluator.canAddAlerts(existingActiveCount = 2, incomingCount = 1, hasSgt = false))
+        assertFalse(AlertEvaluator.canAddAlerts(existingActiveCount = 3, incomingCount = 1, hasSgt = false))
+        assertEquals(1, AlertEvaluator.remainingSlots(existingActiveCount = 2, hasSgt = false))
+
+        assertTrue(AlertEvaluator.canAddAlerts(existingActiveCount = 12, incomingCount = 3, hasSgt = true))
+        assertNull(AlertEvaluator.remainingSlots(existingActiveCount = 12, hasSgt = true))
+    }
+
+    @Test
+    fun extractsSolanaQrUrisAndSkrDomains() {
+        assertEquals(
+            "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+            ShareExtractor.extractTokenQuery("solana:DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263?amount=1")
+        )
+        assertEquals(
+            "2j5SaS7xy776qCBpyPQbZjyQSAtKiFgrwjfErthnW2ZM",
+            ShareExtractor.extractTokenQuery(
+                "solana:pay?spl-token=2j5SaS7xy776qCBpyPQbZjyQSAtKiFgrwjfErthnW2ZM&label=Claudia"
+            )
+        )
+        assertEquals("kakarot.skr", ShareExtractor.extractSkrDomain("Send to kakarot.skr"))
+        assertNull(ShareExtractor.extractSkrDomain("just plain text"))
+    }
+
+    @Test
+    fun formatsPoolAgeAndEntryMultipleCleanly() {
+        assertEquals("<1h", Formatters.formatPoolAge(0.4))
+        assertEquals("4h", Formatters.formatPoolAge(4.2))
+        assertEquals("2d", Formatters.formatPoolAge(52.0))
+        assertEquals("62d", Formatters.formatPoolAge(1490.0))
+        assertEquals("2.7x above winners", Formatters.formatEntryMultiple(2.72))
+        assertEquals("0.85x (below winners)", Formatters.formatEntryMultiple(0.85))
     }
 }

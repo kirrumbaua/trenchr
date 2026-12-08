@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,32 +23,46 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import sh.kakarot.trenchr.domain.AlertEvaluator
 import sh.kakarot.trenchr.domain.AlertType
 import sh.kakarot.trenchr.domain.Formatters
 import sh.kakarot.trenchr.domain.PriceAlert
 import sh.kakarot.trenchr.ui.components.CloseGlyphIcon
 import sh.kakarot.trenchr.ui.components.RefreshGlyphIcon
 import sh.kakarot.trenchr.ui.components.TokenLogo
-import sh.kakarot.trenchr.ui.theme.GeistFamily
 import sh.kakarot.trenchr.ui.theme.TrenchrColors
 
 @Composable
 fun AlertsScreen(
     alerts: List<PriceAlert>,
+    hasSgt: Boolean,
     isChecking: Boolean,
     statusNotice: String?,
     onCheckNow: () -> Unit,
     onOpenToken: (String) -> Unit,
     onDeleteAlert: (String) -> Unit,
+    onBrowseMarkets: () -> Unit,
 ) {
+    val activeCount = alerts.count { it.enabled && it.triggeredAt == null }
+    val slotLabel = if (hasSgt) {
+        "Seeker SGT · Unlimited"
+    } else {
+        "$activeCount / ${AlertEvaluator.STANDARD_MAX_ALERTS} slots"
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -57,33 +72,52 @@ fun AlertsScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(
-                text = "Alerts",
-                fontFamily = GeistFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 22.sp,
-                letterSpacing = (-0.5).sp,
-                color = TrenchrColors.White,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "Alerts",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = TrenchrColors.White,
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(99.dp))
+                        .background(TrenchrColors.Surface1)
+                        .border(0.5.dp, TrenchrColors.Hairline, RoundedCornerShape(99.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = slotLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (hasSgt) TrenchrColors.MarketGreen else TrenchrColors.TextSecondary,
+                    )
+                }
+            }
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .clickable(onClick = onCheckNow),
+                    .clickable(onClick = onCheckNow)
+                    .semantics {
+                        contentDescription = "Check alerts against live prices now"
+                        role = Role.Button
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 if (isChecking) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(18.dp),
                         color = TrenchrColors.White,
-                        strokeWidth = 1.6.dp,
+                        strokeWidth = 1.75.dp,
                     )
                 } else {
-                    RefreshGlyphIcon(color = TrenchrColors.TextSecondary, size = 18.dp)
+                    RefreshGlyphIcon(color = TrenchrColors.TextSecondary, size = 19.dp)
                 }
             }
         }
@@ -91,8 +125,7 @@ fun AlertsScreen(
         if (!statusNotice.isNullOrBlank()) {
             Text(
                 text = statusNotice,
-                fontFamily = GeistFamily,
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.bodySmall,
                 color = TrenchrColors.TextSecondary,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
@@ -109,18 +142,41 @@ fun AlertsScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = "No alerts yet",
-                    fontFamily = GeistFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 17.sp,
+                    text = "No Exit Guards armed yet",
+                    style = MaterialTheme.typography.titleLarge,
                     color = TrenchrColors.White,
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Open any token to set a take-profit, stop-loss, or liquidity drop trigger.",
-                    fontFamily = GeistFamily,
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp,
+                    text = "Open any Solana token to arm a 1-tap take-profit, stop-loss, or pool rug alert that wakes up straight into Swap.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TrenchrColors.TextSecondary,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(modifier = Modifier.height(20.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 50.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(TrenchrColors.White)
+                        .clickable(onClick = onBrowseMarkets)
+                        .semantics {
+                            contentDescription = "Browse live markets to arm Exit Guard"
+                            role = Role.Button
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Browse live markets",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TrenchrColors.Black,
+                    )
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    text = "Background checks powered by CoinGecko API",
+                    style = MaterialTheme.typography.labelSmall,
                     color = TrenchrColors.TextMuted,
                 )
             }
@@ -135,6 +191,14 @@ fun AlertsScreen(
                         alert = alert,
                         onOpen = { onOpenToken(alert.mint) },
                         onDelete = { onDeleteAlert(alert.id) },
+                    )
+                }
+                item(contentType = "footer") {
+                    Text(
+                        text = "Background price & liquidity alerts powered by CoinGecko API",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TrenchrColors.TextMuted,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
                     )
                 }
             }
@@ -163,11 +227,12 @@ private fun AlertCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .defaultMinSize(minHeight = 68.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(TrenchrColors.Surface1)
             .border(0.5.dp, TrenchrColors.Hairline, RoundedCornerShape(14.dp))
             .clickable(onClick = onOpen)
-            .padding(horizontal = 14.dp, vertical = 13.dp),
+            .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TokenLogo(
@@ -183,35 +248,34 @@ private fun AlertCard(
             ) {
                 Text(
                     text = alert.symbol,
-                    fontFamily = GeistFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp,
+                    style = MaterialTheme.typography.titleMedium,
                     color = TrenchrColors.White,
                 )
                 Text(
                     text = if (triggered) "Triggered" else "Active",
-                    fontFamily = GeistFamily,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
                     color = statusColor,
                 )
             }
-            Spacer(modifier = Modifier.height(3.dp))
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = "${alert.type.shortLabel} $targetText",
-                fontFamily = GeistFamily,
-                fontSize = 13.sp,
+                style = MaterialTheme.typography.bodySmall,
                 color = TrenchrColors.TextSecondary,
             )
         }
         Box(
             modifier = Modifier
-                .size(32.dp)
+                .size(48.dp)
                 .clip(CircleShape)
-                .clickable(onClick = onDelete),
+                .clickable(onClick = onDelete)
+                .semantics {
+                    contentDescription = "Delete ${alert.symbol} ${alert.type.label} alert"
+                    role = Role.Button
+                },
             contentAlignment = Alignment.Center,
         ) {
-            CloseGlyphIcon(color = TrenchrColors.TextMuted, size = 15.dp)
+            CloseGlyphIcon(color = TrenchrColors.TextMuted, size = 16.dp)
         }
     }
 }

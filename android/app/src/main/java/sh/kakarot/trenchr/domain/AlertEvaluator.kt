@@ -10,6 +10,27 @@ data class TriggeredAlertEvent(
 )
 
 object AlertEvaluator {
+    const val STANDARD_MAX_ALERTS = 3
+
+    /**
+     * Real Seeker Genesis Token (SGT) utility: verified Seeker owners unlock unlimited
+     * background Exit-Guard & custom alert slots; standard users get up to 3 active slots.
+     */
+    fun canAddAlerts(
+        existingActiveCount: Int,
+        incomingCount: Int,
+        hasSgt: Boolean,
+    ): Boolean {
+        if (hasSgt) return true
+        return existingActiveCount + incomingCount <= STANDARD_MAX_ALERTS
+    }
+
+    /** Returns null when unlimited (Seeker SGT verified), else remaining standard alert slots. */
+    fun remainingSlots(existingActiveCount: Int, hasSgt: Boolean): Int? {
+        if (hasSgt) return null
+        return (STANDARD_MAX_ALERTS - existingActiveCount).coerceAtLeast(0)
+    }
+
     /**
      * Builds the 1-Tap AFK Exit Guard bundle:
      * +50% Take Profit, -20% Stop Loss, and -25% Pool Liquidity Rug Guard.
