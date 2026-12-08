@@ -201,7 +201,7 @@ class TrenchrApiClient(
             }.getOrDefault(ExitVerdict.MIXED)
             ExitLiquidityRadar(
                 verdict = verdict,
-                headline = radarObj.optString("headline", "Neutral entry — monitor live pool flow"),
+                headline = radarObj.optString("headline", "Monitor live pool flow"),
                 tradersAnalyzed = radarObj.optInt("tradersAnalyzed", 0),
                 winnersHoldingCount = radarObj.optInt("winnersHoldingCount", 0),
                 winnersExitedCount = radarObj.optInt("winnersExitedCount", 0),

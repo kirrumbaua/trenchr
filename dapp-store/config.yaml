@@ -47,29 +47,28 @@ release:
   catalog:
     en-US:
       name: Trenchr
-      short_description: Exit-Liquidity Radar, camera lens & 1-tap Solana swaps.
+      short_description: Pocket Solana charts, token checks, camera scan & 1-tap swaps.
       long_description: >-
         Trenchr is a native Kotlin and Jetpack Compose Solana mobile trading companion built for
         Solana Seeker. Point the live CameraX QR and OCR lens at any token QR code, chart, or
-        contract address—or share screenshots from X and Telegram—to open Trenchr's Exit-Liquidity
-        Radar powered by CoinGecko Pro. Compare live price directly against top-10 winners'
-        weighted entry cost basis on a haptic-scrubbable OHLCV chart, inspect mint and freeze
-        authorities, locked liquidity, pool age, and dev supply, review pre-swap Swap Guard
-        warnings with live Jupiter v1 routing, arm 1-tap AFK Exit Guard push alerts (unlimited
-        slots for verified Seeker Genesis Token owners) with a Glance home-screen widget, and
-        connect via Seeker Connect or explore any .skr domain and wallet in Watch Mode.
+        contract address, or share screenshots from X and Telegram, to open live CoinGecko Pro
+        OHLCV charts with tactile haptic scrubbing. Review top-trader holding status, contract mint
+        and freeze status, liquidity lock, thin-volume checks, and top-10 wallet concentration in a
+        clean monochrome layout, execute Buy and Sell swaps with pre-swap safety checks via
+        Jupiter v1 and Seeker Connect, set background price and liquidity alerts (unlimited slots
+        for verified Seeker Genesis Token owners) with a Glance home-screen widget, or inspect any
+        .skr domain and wallet live in Watch Mode.
       new_in_version: >-
-        v1.2.0: Live CameraX + ML Kit Barcode & OCR token lens, Exit-Liquidity Radar fusing
-        top-10 winners' weighted average entry with 4-check contract safety, dashed smart-money
-        cost-basis line with haptic detent on OHLCV charts, pre-swap Swap Guard warnings inside
-        Jupiter swap sheets, official SeekerConnectButton & SeekerConnectDialogs, server-verified
-        Seeker Genesis Token (SGT) unlimited alert slots, Zero-Wallet-Wall .skr & Whale Watch
-        Mode, adaptive Material 3 navigation, and R8 release optimization.
+        v1.2.0: Live CameraX + ML Kit QR and OCR token scanner, top-trader holding and contract
+        safety breakdown with thin-volume protection, pre-swap safety checks inside Jupiter swap
+        sheets, official SeekerConnectButton and SeekerConnectDialogs, server-verified Seeker
+        Genesis Token (SGT) unlimited alert slots, Zero-Wallet-Wall .skr and whale Watch Mode,
+        adaptive Material 3 navigation, and R8 release optimization.
       saga_features: >-
-        Seeker Connect SDK & Seed Vault signing, Seeker Genesis Token (SGT) SIWS verification for
-        unlimited Exit-Guard alert slots, .skr domain forward/reverse resolution, live CameraX
-        QR & OCR lens, Android Share Sheet OCR-to-Trade, Glance home-screen widget, and haptic
-        OHLCV cost-basis scrubbing.
+        Seeker Connect SDK and Seed Vault signing, Seeker Genesis Token (SGT) SIWS verification for
+        unlimited alert slots, .skr domain forward and reverse resolution, live CameraX QR and OCR
+        scanner, Android Share Sheet OCR-to-Trade, Glance home-screen widget, and haptic OHLCV
+        chart scrubbing.
   android_details:
     android_package: sh.kakarot.trenchr
     version_code: 8
@@ -89,15 +88,14 @@ solana_mobile_dapp_publisher_portal:
   google_store_package: ""
   testing_instructions: >-
     1. Open Trenchr to browse live Solana Trending, Volume, and Gainers pools powered by CoinGecko
-       Pro, or tap the bottom-right Scan FAB to test the CameraX QR & OCR lens (or pick a chart
-       screenshot from the gallery).
-    2. Tap any Solana token to inspect the Exit-Liquidity Radar (top-10 winners holding vs exited,
-       weighted avg entry cost basis vs live price, mint/freeze authority, locked liquidity, pool
-       age, and dev %), scrub the haptic OHLCV chart across the dashed Winners avg line, and tap
-       any Top Trader row for Wallet X-Ray.
-    3. Tap Swap to inspect the pre-swap Swap Guard banner alongside live Jupiter v1 quotes and
+       Pro, or tap the bottom-right Scan button to test the live CameraX QR and OCR scanner (or
+       pick a chart screenshot from the gallery).
+    2. Tap any Solana token to scrub the interactive OHLCV chart across 1H, 24H, 7D, and 30D,
+       review top-trader holding status, contract safety, liquidity lock, and volume checks, and
+       tap any Top Trader row to inspect their holdings.
+    3. Tap Swap to inspect pre-swap safety checks alongside live Jupiter v1 Buy/Sell quotes and
        slippage controls.
-    4. Tap Exit Guard to arm +50% TP, -20% SL, and -25% pool rug alerts (3 standard slots;
+    4. Tap Alert to set a 1-tap alert bundle or custom price/liquidity alert (3 standard slots,
        unlimited when Seeker SGT is verified) or pin the token to the Glance home-screen widget.
     5. Open the Wallet tab to test Seeker Connect / Mobile Wallet Adapter signing, or use Watch
        Mode with any .skr domain, Solana address, or 1-tap live trader presets without connecting

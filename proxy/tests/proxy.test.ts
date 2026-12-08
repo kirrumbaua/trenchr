@@ -136,13 +136,12 @@ describe("Exit-Liquidity Radar, Contract Safety, and Wallet Entry Basis", () => 
     expect(radar.winnersAvgEntryUsd).toBeCloseTo(0.0047, 5);
     expect(radar.priceVsWinnersMultiple).toBeCloseTo(2.72, 1);
     expect(radar.verdict).toBe("CROWDED");
-    expect(radar.headline.toLowerCase()).toContain("9/10");
-    expect(radar.headline.toLowerCase()).toContain("2.7x above");
+    expect(radar.headline.toLowerCase()).toContain("9 of 10");
+    expect(radar.headline).not.toContain("—");
 
-    // Below winners' avg entry must NEVER say "above"
     const retracedRadar = computeExitLiquidityRadar(0.001, rawTraders, cleanSafety);
     expect(retracedRadar.verdict).toBe("CROWDED");
-    expect(retracedRadar.headline.toLowerCase()).toContain("below");
+    expect(retracedRadar.headline).not.toContain("—");
     expect(retracedRadar.headline.toLowerCase()).not.toContain("above");
   });
 

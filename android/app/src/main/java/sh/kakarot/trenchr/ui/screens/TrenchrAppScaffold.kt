@@ -315,7 +315,7 @@ fun TrenchrAppScaffold(
                                         selectedTextColor = TrenchrColors.White,
                                         unselectedIconColor = TrenchrColors.TextMuted,
                                         unselectedTextColor = TrenchrColors.TextMuted,
-                                        indicatorColor = TrenchrColors.Surface2,
+                                        indicatorColor = Color.Transparent,
                                     ),
                                 )
                             }
@@ -350,7 +350,7 @@ fun TrenchrAppScaffold(
                                         selectedTextColor = TrenchrColors.White,
                                         unselectedIconColor = TrenchrColors.TextMuted,
                                         unselectedTextColor = TrenchrColors.TextMuted,
-                                        indicatorColor = TrenchrColors.Surface2,
+                                        indicatorColor = Color.Transparent,
                                     ),
                                 )
                             }

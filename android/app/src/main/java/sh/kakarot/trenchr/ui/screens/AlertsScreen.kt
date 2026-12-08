@@ -142,13 +142,13 @@ fun AlertsScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = "No Exit Guards armed yet",
+                    text = "No alerts yet",
                     style = MaterialTheme.typography.titleLarge,
                     color = TrenchrColors.White,
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Open any Solana token to arm a 1-tap take-profit, stop-loss, or pool rug alert that wakes up straight into Swap.",
+                    text = "Open any Solana token to set a take-profit, stop-loss, or liquidity drop alert.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TrenchrColors.TextSecondary,
                     textAlign = TextAlign.Center,
@@ -162,13 +162,13 @@ fun AlertsScreen(
                         .background(TrenchrColors.White)
                         .clickable(onClick = onBrowseMarkets)
                         .semantics {
-                            contentDescription = "Browse live markets to arm Exit Guard"
+                            contentDescription = "Browse live markets to set alerts"
                             role = Role.Button
                         },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "Browse live markets",
+                        text = "Browse markets",
                         style = MaterialTheme.typography.labelLarge,
                         color = TrenchrColors.Black,
                     )

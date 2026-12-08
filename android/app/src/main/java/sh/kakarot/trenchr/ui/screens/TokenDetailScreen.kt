@@ -3,7 +3,6 @@ package sh.kakarot.trenchr.ui.screens
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,20 +44,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import sh.kakarot.trenchr.domain.ChartRange
-import sh.kakarot.trenchr.domain.ContractSafety
-import sh.kakarot.trenchr.domain.ExitLiquidityRadar
 import sh.kakarot.trenchr.domain.ExitVerdict
 import sh.kakarot.trenchr.domain.Formatters
+import sh.kakarot.trenchr.domain.SwapGuardEvaluator
 import sh.kakarot.trenchr.domain.TokenDetail
 import sh.kakarot.trenchr.domain.WalletHolding
-import sh.kakarot.trenchr.ui.components.AlertTriangleIcon
 import sh.kakarot.trenchr.ui.components.BackArrowIcon
 import sh.kakarot.trenchr.ui.components.BuySellBar
 import sh.kakarot.trenchr.ui.components.ChartShimmerBox
 import sh.kakarot.trenchr.ui.components.ChevronRightIcon
 import sh.kakarot.trenchr.ui.components.InteractiveOhlcvChart
 import sh.kakarot.trenchr.ui.components.PinStarIcon
-import sh.kakarot.trenchr.ui.components.ShieldCheckIcon
 import sh.kakarot.trenchr.ui.components.TokenLogo
 import sh.kakarot.trenchr.ui.theme.TrenchrColors
 
@@ -87,7 +83,7 @@ fun TokenDetailScreen(
             .background(TrenchrColors.Black)
             .statusBarsPadding(),
     ) {
-        // Top navigation bar with >=48x48dp Back & Pin targets + full TalkBack labels
+        // Minimal pure monochrome top bar with >=48dp Back & Pin targets
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -194,13 +190,15 @@ fun TokenDetailScreen(
         }
         val deltaPositive = (rangeDeltaPct ?: 0.0) >= 0.0
         val deltaColor = if (deltaPositive) TrenchrColors.MarketGreen else TrenchrColors.MarketRed
+        val thinVolume = remember(token) { SwapGuardEvaluator.isThinVolume(token) }
+        val thinLiquidity = token.liquidityUsd in 1.0..25_000.0
 
         Column(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(scrollState),
         ) {
-            // Giant tabular live price & delta
+            // Large tabular live price & delta
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                 Text(
                     text = Formatters.formatPriceUsd(activePrice),
@@ -231,7 +229,7 @@ fun TokenDetailScreen(
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            // Interactive OHLCV Canvas Chart with Smart-Money Winners' Avg Entry Line + Haptic Detents
+            // Pure OHLCV Canvas Chart (no Y-axis stretching, no colored overlays)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -243,8 +241,6 @@ fun TokenDetailScreen(
                         candles = candles,
                         scrubIndex = scrubIndex,
                         onScrubChange = { scrubIndex = it },
-                        winnersAvgEntryUsd = detail.exitRadar.winnersAvgEntryUsd,
-                        userAvgEntryUsd = heldHolding?.averageBuyPriceUsd,
                     )
                 } else if (isLoading) {
                     ChartShimmerBox()
@@ -264,7 +260,7 @@ fun TokenDetailScreen(
                 }
             }
 
-            // Range selector with >=48dp touch height
+            // Range selector with >=48dp touch targets
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -309,35 +305,26 @@ fun TokenDetailScreen(
                 }
             }
 
-            // PRIMARY WEDGE: 1-Glance Exit-Liquidity Radar + 4-Check Contract & LP Safety Card
-            ExitLiquidityRadarCard(
-                radar = detail.exitRadar,
-                safety = detail.safety,
-                top10HolderPct = detail.top10HolderPct,
-                gtScore = detail.gtScore,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .animateContentSize(),
-            )
-
-            // Connected or watched wallet holding position bar with >=48dp Sell button
+            // Connected or watched wallet holding row
             if (heldHolding != null && heldHolding.balance > 0.0) {
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(14.dp))
                         .background(TrenchrColors.Surface1)
-                        .border(0.5.dp, TrenchrColors.HairlineStrong, RoundedCornerShape(12.dp))
-                        .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                        .border(0.5.dp, TrenchrColors.Hairline, RoundedCornerShape(14.dp))
+                        .padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
+                        val avgStr = heldHolding.averageBuyPriceUsd?.takeIf { it > 0.0 }?.let {
+                            " · Avg ${Formatters.formatPriceUsd(it)}"
+                        }.orEmpty()
                         Text(
-                            text = "Position${heldHolding.averageBuyPriceUsd?.let { " · Avg ${Formatters.formatPriceUsd(it)}" }.orEmpty()}",
+                            text = "Position$avgStr",
                             style = MaterialTheme.typography.labelSmall,
                             color = TrenchrColors.TextMuted,
                         )
@@ -373,10 +360,65 @@ fun TokenDetailScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // Clean neutral market & holder depth card
+            // ONE flat OKX / Apple-style hairline list (zero nested cards, plain everyday language)
+            val radar = detail.exitRadar
+            val safety = detail.safety
             val buyPct = (token.buyRatio * 100).toInt().coerceIn(0, 100)
+            val sellPct = 100 - buyPct
+
+            val authSafe = safety.mintAuthorityActive == false && safety.freezeAuthorityActive == false
+            val authDanger = safety.mintAuthorityActive == true || safety.freezeAuthorityActive == true
+            val contractValue = when {
+                safety.mintAuthorityActive == true -> "Mint active"
+                safety.freezeAuthorityActive == true -> "Freeze active"
+                authSafe -> "Mint & freeze off"
+                else -> "Unverified"
+            }
+            val contractColor = when {
+                authDanger -> TrenchrColors.MarketRed
+                authSafe && !thinVolume && !thinLiquidity -> TrenchrColors.MarketGreen
+                else -> TrenchrColors.White
+            }
+
+            val tradersValue = if (radar.tradersAnalyzed > 0) {
+                "${radar.winnersHoldingCount} of ${radar.tradersAnalyzed} holding"
+            } else {
+                "No trader history"
+            }
+            val tradersColor = when {
+                radar.tradersAnalyzed < 3 -> TrenchrColors.TextSecondary
+                radar.verdict == ExitVerdict.CROWDED || radar.verdict == ExitVerdict.DANGER -> TrenchrColors.MarketRed
+                radar.verdict == ExitVerdict.EARLY && !thinVolume -> TrenchrColors.MarketGreen
+                else -> TrenchrColors.White
+            }
+
+            val lockValue = when {
+                safety.lockedLiquidityPct != null -> "${safety.lockedLiquidityPct.toInt()}%"
+                safety.launchpadGraduationPct != null && safety.launchpadCompleted == false ->
+                    "${safety.launchpadGraduationPct.toInt()}% curve"
+                else -> "Unlocked"
+            }
+            val lockColor = when {
+                safety.lockedLiquidityPct != null && safety.lockedLiquidityPct < 50.0 -> TrenchrColors.MarketRed
+                (safety.lockedLiquidityPct ?: 0.0) >= 80.0 && !thinVolume && !thinLiquidity -> TrenchrColors.MarketGreen
+                else -> TrenchrColors.White
+            }
+
+            val top10Value = buildString {
+                append(detail.top10HolderPct?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--")
+                if (safety.devHoldingPct != null && safety.devHoldingPct >= 1.0) {
+                    append(String.format(Locale.US, " · Creator %.1f%%", safety.devHoldingPct))
+                }
+            }
+            val top10Color = when {
+                detail.top10HolderPct == null -> TrenchrColors.TextSecondary
+                detail.top10HolderPct >= 50.0 || (safety.devHoldingPct ?: 0.0) >= 10.0 -> TrenchrColors.MarketRed
+                detail.top10HolderPct < 35.0 && !thinVolume -> TrenchrColors.MarketGreen
+                else -> TrenchrColors.White
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -384,28 +426,66 @@ fun TokenDetailScreen(
                     .clip(RoundedCornerShape(14.dp))
                     .background(TrenchrColors.Surface1)
                     .border(0.5.dp, TrenchrColors.Hairline, RoundedCornerShape(14.dp))
-                    .padding(16.dp),
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
             ) {
-                val thinLiquidity = token.liquidityUsd in 1.0..25_000.0
+                StatRow(
+                    label = "Top traders",
+                    value = tradersValue,
+                    valueColor = tradersColor,
+                )
+                StatDivider()
+                StatRow(
+                    label = "Contract",
+                    value = contractValue,
+                    valueColor = contractColor,
+                )
+                StatDivider()
+                StatRow(
+                    label = "Liquidity lock",
+                    value = lockValue,
+                    valueColor = lockColor,
+                )
+                StatDivider()
+                StatRow(
+                    label = "Top 10 wallets",
+                    value = top10Value,
+                    valueColor = top10Color,
+                )
+                StatDivider()
                 StatRow(
                     label = "Pool liquidity",
-                    value = Formatters.formatCompactUsd(token.liquidityUsd),
+                    value = if (thinLiquidity) {
+                        "${Formatters.formatCompactUsd(token.liquidityUsd)} · Thin"
+                    } else {
+                        Formatters.formatCompactUsd(token.liquidityUsd)
+                    },
                     valueColor = if (thinLiquidity) TrenchrColors.MarketRed else TrenchrColors.White,
                 )
                 StatDivider()
                 StatRow(
                     label = "24h volume",
-                    value = Formatters.formatCompactUsd(token.volume24hUsd),
+                    value = if (thinVolume) {
+                        "${Formatters.formatCompactUsd(token.volume24hUsd)} · Thin volume"
+                    } else {
+                        Formatters.formatCompactUsd(token.volume24hUsd)
+                    },
+                    valueColor = if (thinVolume) TrenchrColors.MarketRed else TrenchrColors.White,
                 )
                 StatDivider()
                 StatRow(
                     label = "FDV",
                     value = Formatters.formatCompactUsd(token.fdvUsd ?: token.marketCapUsd),
                 )
+                if (safety.poolAgeHours != null) {
+                    StatDivider()
+                    StatRow(
+                        label = "Pool age",
+                        value = Formatters.formatPoolAge(safety.poolAgeHours),
+                    )
+                }
                 StatDivider()
 
-                val sellPct = 100 - buyPct
-                Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                Column(modifier = Modifier.padding(vertical = 10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -443,7 +523,7 @@ fun TokenDetailScreen(
                 }
             }
 
-            // Clickable Smart-Money Top Traders (shows entry price + Holding/Exited status)
+            // Clickable Top Traders / Recent Large Trades (flat hairline list)
             if (detail.topTraders.isNotEmpty() || detail.recentWhaleTrades.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(16.dp))
                 Row(
@@ -459,7 +539,7 @@ fun TokenDetailScreen(
                         color = TrenchrColors.TextSecondary,
                     )
                     Text(
-                        text = "Tap to X-ray wallet",
+                        text = "Tap wallet to inspect",
                         style = MaterialTheme.typography.labelSmall,
                         color = TrenchrColors.TextMuted,
                     )
@@ -510,7 +590,7 @@ fun TokenDetailScreen(
                                         )
                                     }
                                     val entryStr = trader.averageBuyPriceUsd?.takeIf { it > 0.0 }?.let {
-                                        "Entry ${Formatters.formatPriceUsd(it)} · "
+                                        "Avg ${Formatters.formatPriceUsd(it)} · "
                                     }.orEmpty()
                                     Text(
                                         text = "${entryStr}Bought ${Formatters.formatCompactUsd(trader.totalBuyUsd)} / Sold ${Formatters.formatCompactUsd(trader.totalSellUsd)}",
@@ -625,7 +705,7 @@ fun TokenDetailScreen(
             )
         }
 
-        // Sticky pure-black bottom action bar (>=50dp touch height)
+        // Sticky pure-black bottom action bar: clean Alert + Swap
         HorizontalDivider(thickness = 0.5.dp, color = TrenchrColors.Hairline)
         Row(
             modifier = Modifier
@@ -644,13 +724,13 @@ fun TokenDetailScreen(
                     .border(0.5.dp, TrenchrColors.Hairline, RoundedCornerShape(12.dp))
                     .clickable(onClick = onOpenAlert)
                     .semantics {
-                        contentDescription = "Arm Exit Guard or alert for ${token.symbol}"
+                        contentDescription = "Set alert for ${token.symbol}"
                         role = Role.Button
                     },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "Exit Guard",
+                    text = "Alert",
                     style = MaterialTheme.typography.labelLarge,
                     color = TrenchrColors.White,
                 )
@@ -679,216 +759,6 @@ fun TokenDetailScreen(
 }
 
 @Composable
-private fun ExitLiquidityRadarCard(
-    radar: ExitLiquidityRadar,
-    safety: ContractSafety,
-    top10HolderPct: Double?,
-    gtScore: Double?,
-    modifier: Modifier = Modifier,
-) {
-    val (accentColor, badgeBg, badgeLabel) = when (radar.verdict) {
-        ExitVerdict.EARLY -> Triple(TrenchrColors.MarketGreen, TrenchrColors.MarketGreenSoft, "Early entry")
-        ExitVerdict.MIXED -> Triple(TrenchrColors.TextSecondary, TrenchrColors.Surface2, "Mixed flow")
-        ExitVerdict.CROWDED -> Triple(TrenchrColors.MarketAmber, TrenchrColors.MarketAmberSoft, "Exit risk")
-        ExitVerdict.DANGER -> Triple(TrenchrColors.MarketRed, TrenchrColors.MarketRedSoft, "Danger")
-    }
-
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(TrenchrColors.Surface1)
-            .border(
-                width = 0.75.dp,
-                color = if (radar.verdict == ExitVerdict.DANGER || radar.verdict == ExitVerdict.CROWDED) {
-                    accentColor.copy(alpha = 0.45f)
-                } else {
-                    TrenchrColors.Hairline
-                },
-                shape = RoundedCornerShape(14.dp),
-            )
-            .padding(14.dp),
-    ) {
-        // Non-color-only verdict row: icon + text pill + clear plain-English headline
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(99.dp))
-                    .background(badgeBg)
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                if (radar.verdict == ExitVerdict.DANGER || radar.verdict == ExitVerdict.CROWDED) {
-                    AlertTriangleIcon(color = accentColor, size = 13.dp)
-                } else {
-                    ShieldCheckIcon(color = accentColor, size = 13.dp)
-                }
-                Text(
-                    text = badgeLabel,
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = accentColor,
-                )
-            }
-            if (gtScore != null) {
-                Text(
-                    text = "GT ${gtScore.toInt()}/100",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TrenchrColors.TextMuted,
-                )
-            }
-            Spacer(modifier = Modifier.weight(1f))
-            if (safety.poolAgeHours != null) {
-                Text(
-                    text = "Age ${Formatters.formatPoolAge(safety.poolAgeHours)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TrenchrColors.TextMuted,
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Text(
-            text = radar.headline,
-            style = MaterialTheme.typography.titleSmall,
-            color = TrenchrColors.White,
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-        HorizontalDivider(thickness = 0.5.dp, color = TrenchrColors.Hairline)
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // 2x2 scannable factual CoinGecko Onchain checks (no mystery dots!)
-        val winnersText = if (radar.tradersAnalyzed > 0) {
-            "${radar.winnersHoldingCount}/${radar.tradersAnalyzed} holding"
-        } else {
-            "No trader history"
-        }
-        val winnersSub = radar.priceVsWinnersMultiple?.let { Formatters.formatEntryMultiple(it) }
-            ?: radar.winnersAvgEntryUsd?.let { "Avg ${Formatters.formatPriceUsd(it)}" }
-            ?: "Pending"
-
-        val authSafe = safety.mintAuthorityActive == false && safety.freezeAuthorityActive == false
-        val authDanger = safety.mintAuthorityActive == true || safety.freezeAuthorityActive == true
-        val authValue = when {
-            safety.mintAuthorityActive == true -> "Mint active"
-            safety.freezeAuthorityActive == true -> "Freeze active"
-            authSafe -> "Revoked"
-            else -> "Unverified"
-        }
-        val authColor = when {
-            authDanger -> TrenchrColors.MarketRed
-            authSafe -> TrenchrColors.MarketGreen
-            else -> TrenchrColors.TextSecondary
-        }
-
-        val lpValue = when {
-            safety.lockedLiquidityPct != null -> "${safety.lockedLiquidityPct.toInt()}% locked"
-            safety.launchpadGraduationPct != null && safety.launchpadCompleted == false ->
-                "${safety.launchpadGraduationPct.toInt()}% curve"
-            else -> "Open LP"
-        }
-        val lpColor = when {
-            (safety.lockedLiquidityPct ?: 0.0) >= 80.0 -> TrenchrColors.MarketGreen
-            safety.lockedLiquidityPct != null && safety.lockedLiquidityPct < 50.0 -> TrenchrColors.MarketAmber
-            else -> TrenchrColors.TextPrimary
-        }
-
-        val top10Str = top10HolderPct?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--"
-        val devStr = safety.devHoldingPct?.let { String.format(Locale.US, "Dev %.1f%%", it) } ?: "Top 10 share"
-        val top10Color = when {
-            top10HolderPct == null -> TrenchrColors.TextSecondary
-            top10HolderPct >= 50.0 -> TrenchrColors.MarketRed
-            top10HolderPct < 35.0 -> TrenchrColors.MarketGreen
-            else -> TrenchrColors.White
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            RadarCheckCell(
-                label = "Smart money",
-                value = winnersText,
-                sub = winnersSub,
-                valueColor = if (radar.verdict == ExitVerdict.CROWDED) TrenchrColors.MarketAmber else TrenchrColors.White,
-                modifier = Modifier.weight(1f),
-            )
-            RadarCheckCell(
-                label = "Authorities",
-                value = authValue,
-                sub = if (authSafe) "Mint & freeze off" else "Contract check",
-                valueColor = authColor,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Spacer(modifier = Modifier.height(10.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            RadarCheckCell(
-                label = "Pool lock",
-                value = lpValue,
-                sub = if (safety.launchpadCompleted == true) "Graduated" else "Solana DEX",
-                valueColor = lpColor,
-                modifier = Modifier.weight(1f),
-            )
-            RadarCheckCell(
-                label = "Top 10 wallets",
-                value = top10Str,
-                sub = devStr,
-                valueColor = top10Color,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun RadarCheckCell(
-    label: String,
-    value: String,
-    sub: String,
-    valueColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(TrenchrColors.Black)
-            .border(0.5.dp, TrenchrColors.Hairline, RoundedCornerShape(10.dp))
-            .padding(horizontal = 10.dp, vertical = 9.dp),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = TrenchrColors.TextMuted,
-            maxLines = 1,
-        )
-        Spacer(modifier = Modifier.height(3.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = valueColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = sub,
-            style = MaterialTheme.typography.labelSmall,
-            color = TrenchrColors.TextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
 private fun SectionHeading(text: String) {
     Text(
         text = text,
@@ -907,7 +777,7 @@ private fun StatRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
+            .padding(vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -916,10 +786,13 @@ private fun StatRow(
             style = MaterialTheme.typography.bodySmall,
             color = TrenchrColors.TextSecondary,
         )
+        Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = value,
             style = MaterialTheme.typography.labelMedium,
             color = valueColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

@@ -127,12 +127,12 @@ private val sampleCandles = List(32) { i ->
 
 private val sampleExitRadar = ExitLiquidityRadar(
     verdict = ExitVerdict.CROWDED,
-    headline = "Crowded exit — 8/10 top winners exited at 3.8x below live price",
+    headline = "8 of 10 top traders exited",
     tradersAnalyzed = 10,
     winnersHoldingCount = 2,
     winnersExitedCount = 8,
     winnersAvgEntryUsd = 0.204,
-    priceVsWinnersMultiple = 3.8,
+    priceVsWinnersMultiple = 1.18,
 )
 
 private val sampleSafety = ContractSafety(
@@ -245,7 +245,7 @@ fun TokenDetailScreenPreview() {
                 recentWhaleTrades = emptyList(),
                 insights = listOf(
                     TokenInsight(
-                        title = "Solana DEX spot volume climbs 14% intraday",
+                        title = "Solana spot volume climbs 14% intraday",
                         description = "Active memecoin pools on Raydium and Meteora led Solana order flow over the past 24 hours.",
                         postedAt = "2026-12-08T12:00:00Z",
                         isTokenSpecific = false,

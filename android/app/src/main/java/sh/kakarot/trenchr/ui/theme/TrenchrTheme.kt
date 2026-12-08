@@ -31,11 +31,9 @@ object TrenchrColors {
     val TextSecondary = Color(0xFFB4B4BD) // >= 9:1 contrast on #000 / #111113
     val TextMuted = Color(0xFF8E8E98)     // >= 5.5:1 WCAG AA contrast on #111113
 
-    // Strictly functional market & safety signals only (zero decorative accent soup)
+    // Strictly functional market & danger signals only (pure monochrome chrome everywhere else)
     val MarketGreen = Color(0xFF0ECB81)
     val MarketGreenSoft = Color(0x210ECB81)
-    val MarketAmber = Color(0xFFF5A524)
-    val MarketAmberSoft = Color(0x24F5A524)
     val MarketRed = Color(0xFFF6465D)
     val MarketRedSoft = Color(0x24F6465D)
 }

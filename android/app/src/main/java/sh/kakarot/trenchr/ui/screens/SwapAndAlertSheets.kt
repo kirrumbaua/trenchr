@@ -28,6 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -65,10 +66,8 @@ import sh.kakarot.trenchr.domain.SwapQuote
 import sh.kakarot.trenchr.domain.SwapSide
 import sh.kakarot.trenchr.domain.WalletHolding
 import sh.kakarot.trenchr.domain.WalletPortfolio
-import sh.kakarot.trenchr.ui.components.AlertTriangleIcon
 import sh.kakarot.trenchr.ui.components.ChevronRightIcon
 import sh.kakarot.trenchr.ui.components.CloseGlyphIcon
-import sh.kakarot.trenchr.ui.components.ShieldCheckIcon
 import sh.kakarot.trenchr.ui.components.TokenLogo
 import sh.kakarot.trenchr.ui.theme.GeistFamily
 import sh.kakarot.trenchr.ui.theme.TrenchrColors
@@ -156,12 +155,11 @@ fun SwapSheetBody(
     val receiveSymbol = if (swapSide == SwapSide.BUY) token.symbol else quoteAssetSymbol
     val receiveDecimals = if (swapSide == SwapSide.BUY) token.decimals else quoteAssetDecimals
 
-    val guard = remember(exitRadar, safety, quote, swapSide) {
+    val guard = remember(exitRadar, safety, quote, swapSide, token) {
         if (swapSide == SwapSide.BUY) {
-            SwapGuardEvaluator.evaluate(exitRadar, safety, quote)
+            SwapGuardEvaluator.evaluate(exitRadar, safety, quote, token)
         } else {
-            // When selling, only flag execution price impact (not buy-side contract entry risk)
-            SwapGuardEvaluator.evaluate(ExitLiquidityRadar(), ContractSafety(), quote)
+            SwapGuardEvaluator.evaluate(ExitLiquidityRadar(), ContractSafety(), quote, token = null)
         }
     }
 
@@ -190,9 +188,7 @@ fun SwapSheetBody(
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = "${swapSide.label} ${token.symbol}",
-                    fontFamily = GeistFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 18.sp,
+                    style = MaterialTheme.typography.titleLarge,
                     color = TrenchrColors.White,
                 )
             }
@@ -208,14 +204,15 @@ fun SwapSheetBody(
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Pre-swap Swap Guard banner (CoinGecko Onchain security + Exit-Liquidity Radar + Jupiter impact)
-        SwapGuardBanner(guard = guard)
+        // Only show pre-swap check banner when there is a meaningful signal (no yellow, no hand-drawn shields)
+        if (guard.level != GuardLevel.SAFE) {
+            Spacer(modifier = Modifier.height(8.dp))
+            SwapCheckBanner(guard = guard)
+        }
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Crisp monochrome Buy | Sell segmented switch (>=48dp touch height)
+        // Crisp monochrome Buy | Sell segmented switch
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -239,9 +236,7 @@ fun SwapSheetBody(
                 ) {
                     Text(
                         text = side.label,
-                        fontFamily = GeistFamily,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp,
+                        style = MaterialTheme.typography.labelLarge,
                         color = if (active) TrenchrColors.Black else TrenchrColors.TextSecondary,
                     )
                 }
@@ -266,15 +261,13 @@ fun SwapSheetBody(
             ) {
                 Text(
                     text = "You pay",
-                    fontFamily = GeistFamily,
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = TrenchrColors.TextMuted,
                 )
                 if (swapSide == SwapSide.SELL && heldBalance != null && heldBalance > 0.0) {
                     Text(
                         text = "Bal ${Formatters.formatTokenAmount(heldBalance)} ${token.symbol}",
-                        fontFamily = GeistFamily,
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         color = TrenchrColors.TextSecondary,
                     )
                 }
@@ -305,9 +298,7 @@ fun SwapSheetBody(
                 )
                 Text(
                     text = paySymbol,
-                    fontFamily = GeistFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp,
+                    style = MaterialTheme.typography.titleMedium,
                     color = TrenchrColors.White,
                 )
             }
@@ -334,9 +325,7 @@ fun SwapSheetBody(
                         ) {
                             Text(
                                 text = if (paySymbol == "USDC") "$$preset" else "$preset SOL",
-                                fontFamily = GeistFamily,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 12.sp,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = if (active) TrenchrColors.Black else TrenchrColors.TextSecondary,
                             )
                         }
@@ -363,9 +352,7 @@ fun SwapSheetBody(
                         ) {
                             Text(
                                 text = label,
-                                fontFamily = GeistFamily,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 12.sp,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = when {
                                     active -> TrenchrColors.Black
                                     targetAmount != null -> TrenchrColors.TextSecondary
@@ -396,8 +383,7 @@ fun SwapSheetBody(
             ) {
                 Text(
                     text = "You receive",
-                    fontFamily = GeistFamily,
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = TrenchrColors.TextMuted,
                 )
                 if (isQuoting) {
@@ -420,16 +406,12 @@ fun SwapSheetBody(
                     } else {
                         "--"
                     },
-                    fontFamily = GeistFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 24.sp,
+                    style = MaterialTheme.typography.headlineSmall,
                     color = TrenchrColors.White,
                 )
                 Text(
                     text = receiveSymbol,
-                    fontFamily = GeistFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp,
+                    style = MaterialTheme.typography.titleMedium,
                     color = TrenchrColors.TextSecondary,
                 )
             }
@@ -437,7 +419,7 @@ fun SwapSheetBody(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Route & slippage summary (>=44dp touch chips)
+        // Route & slippage summary
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -445,8 +427,7 @@ fun SwapSheetBody(
         ) {
             Text(
                 text = "Slippage",
-                fontFamily = GeistFamily,
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.bodySmall,
                 color = TrenchrColors.TextSecondary,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -463,9 +444,7 @@ fun SwapSheetBody(
                     ) {
                         Text(
                             text = label,
-                            fontFamily = GeistFamily,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelMedium,
                             color = if (selected) TrenchrColors.Black else TrenchrColors.TextSecondary,
                         )
                     }
@@ -483,14 +462,12 @@ fun SwapSheetBody(
             ) {
                 Text(
                     text = "Route",
-                    fontFamily = GeistFamily,
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = TrenchrColors.TextMuted,
                 )
                 Text(
                     text = quote.routeLabels.ifEmpty { listOf("Jupiter") }.joinToString(" > "),
-                    fontFamily = GeistFamily,
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = TrenchrColors.TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -503,15 +480,13 @@ fun SwapSheetBody(
             ) {
                 Text(
                     text = "Price impact",
-                    fontFamily = GeistFamily,
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = TrenchrColors.TextMuted,
                 )
                 val highImpact = quote.priceImpactPct >= 3.0
                 Text(
                     text = String.format(Locale.US, "%.2f%%", quote.priceImpactPct),
-                    fontFamily = GeistFamily,
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.labelMedium,
                     color = if (highImpact) TrenchrColors.MarketRed else TrenchrColors.TextSecondary,
                 )
             }
@@ -521,8 +496,7 @@ fun SwapSheetBody(
             Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = statusMessage,
-                fontFamily = GeistFamily,
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.bodySmall,
                 color = TrenchrColors.MarketGreen,
             )
         }
@@ -530,8 +504,7 @@ fun SwapSheetBody(
             Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = errorMessage,
-                fontFamily = GeistFamily,
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.bodySmall,
                 color = TrenchrColors.MarketRed,
             )
         }
@@ -572,9 +545,7 @@ fun SwapSheetBody(
             } else {
                 Text(
                     text = ctaLabel,
-                    fontFamily = GeistFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp,
+                    style = MaterialTheme.typography.labelLarge,
                     color = ctaForeground,
                 )
             }
@@ -582,59 +553,37 @@ fun SwapSheetBody(
 
         Spacer(modifier = Modifier.height(10.dp))
         Text(
-            text = "Quotes via Jupiter · Market & security data powered by CoinGecko API",
-            fontFamily = GeistFamily,
-            fontSize = 11.sp,
+            text = "Quotes via Jupiter · Market data via CoinGecko API",
+            style = MaterialTheme.typography.labelSmall,
             color = TrenchrColors.TextMuted,
         )
     }
 }
 
 @Composable
-private fun SwapGuardBanner(guard: SwapGuardResult) {
-    val accentColor = when (guard.level) {
-        GuardLevel.SAFE -> TrenchrColors.MarketGreen
-        GuardLevel.CAUTION -> TrenchrColors.MarketAmber
-        GuardLevel.DANGER -> TrenchrColors.MarketRed
-    }
-    val borderColor = when (guard.level) {
-        GuardLevel.SAFE -> TrenchrColors.Hairline
-        GuardLevel.CAUTION -> TrenchrColors.MarketAmber.copy(alpha = 0.45f)
-        GuardLevel.DANGER -> TrenchrColors.MarketRed.copy(alpha = 0.55f)
-    }
+private fun SwapCheckBanner(guard: SwapGuardResult) {
+    val isDanger = guard.level == GuardLevel.DANGER
+    val titleColor = if (isDanger) TrenchrColors.MarketRed else TrenchrColors.White
+    val borderColor = if (isDanger) TrenchrColors.MarketRed.copy(alpha = 0.50f) else TrenchrColors.HairlineStrong
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(TrenchrColors.Black)
-            .border(0.75.dp, borderColor, RoundedCornerShape(12.dp))
+            .border(0.5.dp, borderColor, RoundedCornerShape(12.dp))
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (guard.level == GuardLevel.SAFE) {
-                ShieldCheckIcon(color = accentColor, size = 16.dp)
-            } else {
-                AlertTriangleIcon(color = accentColor, size = 16.dp)
-            }
-            Text(
-                text = guard.title,
-                fontFamily = GeistFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp,
-                color = accentColor,
-            )
-        }
+        Text(
+            text = guard.title,
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = titleColor,
+        )
         guard.reasons.take(3).forEach { reason ->
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(3.dp))
             Text(
-                text = "• $reason",
-                fontFamily = GeistFamily,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
+                text = reason,
+                style = MaterialTheme.typography.bodySmall,
                 color = TrenchrColors.TextSecondary,
             )
         }
@@ -686,10 +635,8 @@ fun CreateAlertModalSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "Guard ${token.symbol}",
-                    fontFamily = GeistFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 18.sp,
+                    text = "Alert ${token.symbol}",
+                    style = MaterialTheme.typography.titleLarge,
                     color = TrenchrColors.White,
                 )
                 Box(
@@ -717,20 +664,17 @@ fun CreateAlertModalSheet(
             ) {
                 Text(
                     text = if (hasSgt) {
-                        "Seeker SGT verified · Unlimited alert slots"
+                        "Seeker SGT verified · Unlimited slots"
                     } else {
                         "Alert slots: $activeAlertsCount / ${AlertEvaluator.STANDARD_MAX_ALERTS} active"
                     },
-                    fontFamily = GeistFamily,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.labelMedium,
                     color = if (hasSgt) TrenchrColors.MarketGreen else TrenchrColors.TextSecondary,
                 )
                 if (!hasSgt) {
                     Text(
                         text = "SGT = Unlimited",
-                        fontFamily = GeistFamily,
-                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         color = TrenchrColors.TextMuted,
                     )
                 }
@@ -738,7 +682,7 @@ fun CreateAlertModalSheet(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Featured 1-Tap AFK Exit Guard bundle
+            // 1-Tap Alert Bundle (+50% TP, -20% SL, -25% pool drop)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -751,22 +695,19 @@ fun CreateAlertModalSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "1-Tap Exit Guard",
-                        fontFamily = GeistFamily,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp,
+                        text = "1-Tap Alert Bundle",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = TrenchrColors.White,
                     )
                     Spacer(modifier = Modifier.height(3.dp))
                     Text(
                         text = if (canAddBundle) {
-                            "Arms +50% TP, -20% SL, and -25% pool rug alert"
+                            "Sets +50% take profit, -20% stop loss, and -25% pool drop"
                         } else {
                             "Needs 3 free slots or Seeker SGT verification"
                         },
-                        fontFamily = GeistFamily,
-                        fontSize = 12.sp,
-                        color = if (canAddBundle) TrenchrColors.TextSecondary else TrenchrColors.MarketAmber,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (canAddBundle) TrenchrColors.TextSecondary else TrenchrColors.MarketRed,
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
@@ -780,10 +721,8 @@ fun CreateAlertModalSheet(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "Arm",
-                        fontFamily = GeistFamily,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp,
+                        text = "Set",
+                        style = MaterialTheme.typography.labelLarge,
                         color = if (canAddBundle) TrenchrColors.Black else TrenchrColors.TextMuted,
                     )
                 }
@@ -792,8 +731,7 @@ fun CreateAlertModalSheet(
             Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = "Custom alert",
-                fontFamily = GeistFamily,
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.bodySmall,
                 color = TrenchrColors.TextMuted,
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -821,9 +759,7 @@ fun CreateAlertModalSheet(
                     ) {
                         Text(
                             text = type.label,
-                            fontFamily = GeistFamily,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             color = if (selected) TrenchrColors.Black else TrenchrColors.TextSecondary,
@@ -843,23 +779,20 @@ fun CreateAlertModalSheet(
                     .padding(14.dp),
             ) {
                 val baselineLabel = if (selectedType == AlertType.LIQUIDITY_DROP) {
-                    "Current pool depth: ${Formatters.formatCompactUsd(token.liquidityUsd)}"
+                    "Current pool liquidity: ${Formatters.formatCompactUsd(token.liquidityUsd)}"
                 } else {
                     "Current price: ${Formatters.formatPriceUsd(token.priceUsd)}"
                 }
                 Text(
                     text = baselineLabel,
-                    fontFamily = GeistFamily,
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = TrenchrColors.TextMuted,
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = "$",
-                        fontFamily = GeistFamily,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 22.sp,
+                        style = MaterialTheme.typography.headlineSmall,
                         color = TrenchrColors.TextSecondary,
                     )
                     Spacer(modifier = Modifier.width(4.dp))
@@ -910,9 +843,7 @@ fun CreateAlertModalSheet(
                         ) {
                             Text(
                                 text = label,
-                                fontFamily = GeistFamily,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 12.sp,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = TrenchrColors.TextSecondary,
                             )
                         }
@@ -942,9 +873,7 @@ fun CreateAlertModalSheet(
                     } else {
                         "3-slot limit reached · Verify Seeker SGT"
                     },
-                    fontFamily = GeistFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
+                    style = MaterialTheme.typography.labelLarge,
                     color = if (valid) TrenchrColors.White else TrenchrColors.TextMuted,
                 )
             }
@@ -1004,16 +933,13 @@ fun WalletXRaySheetBody(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Trader bags",
-                    fontFamily = GeistFamily,
-                    fontSize = 11.sp,
+                    text = "Trader holdings",
+                    style = MaterialTheme.typography.labelSmall,
                     color = TrenchrColors.TextMuted,
                 )
                 Text(
                     text = title,
-                    fontFamily = GeistFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 18.sp,
+                    style = MaterialTheme.typography.titleLarge,
                     color = TrenchrColors.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1057,14 +983,12 @@ fun WalletXRaySheetBody(
                 ) {
                     Text(
                         text = errorMessage,
-                        fontFamily = GeistFamily,
-                        fontSize = 13.sp,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = TrenchrColors.TextSecondary,
                     )
                 }
             }
             portfolio != null -> {
-                // Summary bar
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1077,24 +1001,20 @@ fun WalletXRaySheetBody(
                     Column {
                         Text(
                             text = "Solana balance",
-                            fontFamily = GeistFamily,
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             color = TrenchrColors.TextMuted,
                         )
                         Spacer(modifier = Modifier.height(3.dp))
                         Text(
                             text = Formatters.formatCompactUsd(portfolio.totalBalanceUsd),
-                            fontFamily = GeistFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 20.sp,
+                            style = MaterialTheme.typography.titleLarge,
                             color = TrenchrColors.White,
                         )
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
                             text = "Realized PnL",
-                            fontFamily = GeistFamily,
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             color = TrenchrColors.TextMuted,
                         )
                         Spacer(modifier = Modifier.height(3.dp))
@@ -1105,9 +1025,7 @@ fun WalletXRaySheetBody(
                         }
                         Text(
                             text = Formatters.formatSignedCompactUsd(portfolio.realizedPnlUsd),
-                            fontFamily = GeistFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 18.sp,
+                            style = MaterialTheme.typography.titleLarge,
                             color = pnlColor,
                         )
                     }
@@ -1115,9 +1033,8 @@ fun WalletXRaySheetBody(
 
                 Spacer(modifier = Modifier.height(14.dp))
                 Text(
-                    text = "Top holdings (tap any token to inspect)",
-                    fontFamily = GeistFamily,
-                    fontSize = 12.sp,
+                    text = "Top holdings (tap any token to open)",
+                    style = MaterialTheme.typography.bodySmall,
                     color = TrenchrColors.TextMuted,
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -1125,8 +1042,7 @@ fun WalletXRaySheetBody(
                 if (portfolio.holdings.isEmpty()) {
                     Text(
                         text = "No active token balances found.",
-                        fontFamily = GeistFamily,
-                        fontSize = 13.sp,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = TrenchrColors.TextSecondary,
                         modifier = Modifier.padding(vertical = 14.dp),
                     )
@@ -1158,9 +1074,7 @@ fun WalletXRaySheetBody(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = holding.symbol,
-                                        fontFamily = GeistFamily,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 14.sp,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                         color = TrenchrColors.White,
                                         maxLines = 1,
                                     )
@@ -1172,8 +1086,7 @@ fun WalletXRaySheetBody(
                                     }
                                     Text(
                                         text = subtitle,
-                                        fontFamily = GeistFamily,
-                                        fontSize = 11.sp,
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = TrenchrColors.TextMuted,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -1182,16 +1095,13 @@ fun WalletXRaySheetBody(
                                 Column(horizontalAlignment = Alignment.End) {
                                     Text(
                                         text = Formatters.formatCompactUsd(holding.valueUsd),
-                                        fontFamily = GeistFamily,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 14.sp,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                         color = TrenchrColors.White,
                                     )
                                     if (holding.priceChange24h != null) {
                                         Text(
                                             text = Formatters.formatSignedPercent(holding.priceChange24h),
-                                            fontFamily = GeistFamily,
-                                            fontSize = 11.sp,
+                                            style = MaterialTheme.typography.labelSmall,
                                             color = if (holding.priceChange24h >= 0.0) {
                                                 TrenchrColors.MarketGreen
                                             } else {
@@ -1210,9 +1120,8 @@ fun WalletXRaySheetBody(
 
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = "Wallet balances & PnL powered by CoinGecko API",
-                    fontFamily = GeistFamily,
-                    fontSize = 11.sp,
+                    text = "Powered by CoinGecko API",
+                    style = MaterialTheme.typography.labelSmall,
                     color = TrenchrColors.TextMuted,
                 )
             }

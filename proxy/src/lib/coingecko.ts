@@ -518,14 +518,14 @@ export function computeExitLiquidityRadar(
       : null;
 
   let verdict: ExitVerdict = "MIXED";
-  let headline = "Neutral entry — monitor live pool flow";
+  let headline = "Monitor live pool flow";
 
   if (safety.mintAuthorityActive === true) {
     verdict = "DANGER";
-    headline = "Danger — active mint authority can dilute supply";
+    headline = "Active mint authority can inflate supply";
   } else if (safety.freezeAuthorityActive === true) {
     verdict = "DANGER";
-    headline = "Danger — freeze authority can lock your wallet";
+    headline = "Freeze authority can lock wallet transfers";
   } else if (tradersAnalyzed >= 3) {
     const exitedShare = winnersExitedCount / tradersAnalyzed;
     if (
@@ -533,26 +533,16 @@ export function computeExitLiquidityRadar(
       (priceVsWinnersMultiple !== null && priceVsWinnersMultiple >= 2.5 && exitedShare >= 0.5)
     ) {
       verdict = "CROWDED";
-      let multStr = "";
-      if (priceVsWinnersMultiple !== null) {
-        if (priceVsWinnersMultiple >= 1.05) {
-          multStr = ` (${priceVsWinnersMultiple.toFixed(1)}x above winners' avg)`;
-        } else if (priceVsWinnersMultiple < 0.95) {
-          multStr = ` (${Math.round((1 - priceVsWinnersMultiple) * 100)}% below winners' avg)`;
-        } else {
-          multStr = " (near winners' avg)";
-        }
-      }
-      headline = `Exit risk — ${winnersExitedCount}/${tradersAnalyzed} top winners out${multStr}`;
+      headline = `${winnersExitedCount} of ${tradersAnalyzed} top traders exited`;
     } else if (
       winnersHoldingCount / tradersAnalyzed >= 0.6 &&
       (priceVsWinnersMultiple === null || priceVsWinnersMultiple <= 1.8)
     ) {
       verdict = "EARLY";
-      headline = `Early entry — ${winnersHoldingCount}/${tradersAnalyzed} top winners still holding`;
+      headline = `${winnersHoldingCount} of ${tradersAnalyzed} top traders holding`;
     } else {
       verdict = "MIXED";
-      headline = `Mixed flow — ${winnersHoldingCount}/${tradersAnalyzed} top winners holding`;
+      headline = `${winnersHoldingCount} of ${tradersAnalyzed} top traders holding`;
     }
   }
 

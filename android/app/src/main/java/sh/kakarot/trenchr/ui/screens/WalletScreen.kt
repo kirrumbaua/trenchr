@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -59,7 +60,6 @@ import sh.kakarot.trenchr.ui.components.CloseGlyphIcon
 import sh.kakarot.trenchr.ui.components.RefreshGlyphIcon
 import sh.kakarot.trenchr.ui.components.SearchGlyphIcon
 import sh.kakarot.trenchr.ui.components.SettingsIcon
-import sh.kakarot.trenchr.ui.components.ShieldCheckIcon
 import sh.kakarot.trenchr.ui.components.TokenLogo
 import sh.kakarot.trenchr.ui.components.TrenchrMark
 import sh.kakarot.trenchr.ui.theme.GeistFamily
@@ -107,7 +107,6 @@ fun WalletScreen(
             .background(TrenchrColors.Black)
             .statusBarsPadding(),
     ) {
-        // Minimal Wallet top bar with Settings gear tucked cleanly on right (>=48dp targets)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -117,10 +116,7 @@ fun WalletScreen(
         ) {
             Text(
                 text = "Wallet",
-                fontFamily = GeistFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 22.sp,
-                letterSpacing = (-0.5).sp,
+                style = MaterialTheme.typography.headlineSmall,
                 color = TrenchrColors.White,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -160,7 +156,6 @@ fun WalletScreen(
         HorizontalDivider(thickness = 0.5.dp, color = TrenchrColors.Hairline)
 
         if (walletAddress == null) {
-            // Zero-wallet-wall experience: Seeker Connect CTA + live .skr / Whale Watch Mode
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -191,17 +186,13 @@ fun WalletScreen(
                         Spacer(modifier = Modifier.height(14.dp))
                         Text(
                             text = "Connect Solana wallet",
-                            fontFamily = GeistFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 19.sp,
+                            style = MaterialTheme.typography.titleLarge,
                             color = TrenchrColors.White,
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Sign Jupiter swaps via Seed Vault, resolve your .skr domain, and verify Seeker SGT for unlimited alert slots.",
-                            fontFamily = GeistFamily,
-                            fontSize = 13.sp,
-                            lineHeight = 19.sp,
+                            text = "Sign swaps via Seed Vault, resolve your .skr domain, and verify Seeker SGT for unlimited alert slots.",
+                            style = MaterialTheme.typography.bodySmall,
                             color = TrenchrColors.TextSecondary,
                         )
                         Spacer(modifier = Modifier.height(10.dp))
@@ -211,14 +202,12 @@ fun WalletScreen(
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
                                 text = errorMessage,
-                                fontFamily = GeistFamily,
-                                fontSize = 12.sp,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = TrenchrColors.MarketRed,
                             )
                         }
                         Spacer(modifier = Modifier.height(16.dp))
 
-                        // Official Solana Mobile SeekerConnectButton (56dp high)
                         SeekerConnectButton(
                             onClick = onConnectWallet,
                             enabled = !isBusy,
@@ -227,7 +216,6 @@ fun WalletScreen(
                     }
                 }
 
-                // Zero-Wallet-Wall .skr & Whale Watch Mode card
                 item {
                     Column(
                         modifier = Modifier
@@ -239,17 +227,13 @@ fun WalletScreen(
                     ) {
                         Text(
                             text = "Watch any .skr domain or wallet",
-                            fontFamily = GeistFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 15.sp,
+                            style = MaterialTheme.typography.titleMedium,
                             color = TrenchrColors.White,
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Preview live CoinGecko balances, realized PnL, and avg entry prices without connecting a wallet.",
-                            fontFamily = GeistFamily,
-                            fontSize = 12.sp,
-                            lineHeight = 17.sp,
+                            text = "Preview live balances, realized PnL, and average entry prices without connecting a wallet.",
+                            style = MaterialTheme.typography.bodySmall,
                             color = TrenchrColors.TextSecondary,
                         )
                         Spacer(modifier = Modifier.height(12.dp))
@@ -275,8 +259,7 @@ fun WalletScreen(
                                     if (watchWalletQuery.isEmpty()) {
                                         Text(
                                             text = "name.skr or Solana address",
-                                            fontFamily = GeistFamily,
-                                            fontSize = 13.sp,
+                                            style = MaterialTheme.typography.bodySmall,
                                             color = TrenchrColors.TextMuted,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -289,6 +272,7 @@ fun WalletScreen(
                                         textStyle = TextStyle(
                                             fontFamily = GeistFamily,
                                             fontSize = 13.sp,
+                                            fontFeatureSettings = "tnum",
                                             color = TrenchrColors.White,
                                         ),
                                         cursorBrush = SolidColor(TrenchrColors.White),
@@ -326,9 +310,7 @@ fun WalletScreen(
                                 } else {
                                     Text(
                                         text = "Watch",
-                                        fontFamily = GeistFamily,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 13.sp,
+                                        style = MaterialTheme.typography.labelLarge,
                                         color = if (watchWalletQuery.isNotBlank()) TrenchrColors.Black else TrenchrColors.TextMuted,
                                     )
                                 }
@@ -356,9 +338,7 @@ fun WalletScreen(
                                 ) {
                                     Text(
                                         text = label,
-                                        fontFamily = GeistFamily,
-                                        fontWeight = FontWeight.Medium,
-                                        fontSize = 12.sp,
+                                        style = MaterialTheme.typography.labelMedium,
                                         color = TrenchrColors.TextSecondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -371,8 +351,7 @@ fun WalletScreen(
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
                                 text = watchWalletError,
-                                fontFamily = GeistFamily,
-                                fontSize = 12.sp,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = TrenchrColors.MarketRed,
                             )
                         }
@@ -409,8 +388,7 @@ fun WalletScreen(
                 item {
                     Text(
                         text = "Powered by CoinGecko API",
-                        fontFamily = GeistFamily,
-                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         color = TrenchrColors.TextMuted,
                         modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
                     )
@@ -431,7 +409,6 @@ fun WalletScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 16.dp),
                     ) {
-                        // Profile identity + .skr / Seeker SGT pill (>=48dp touch height when clickable)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -440,9 +417,7 @@ fun WalletScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = displayIdentity,
-                                    fontFamily = GeistFamily,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 16.sp,
+                                    style = MaterialTheme.typography.titleMedium,
                                     color = TrenchrColors.White,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -450,8 +425,7 @@ fun WalletScreen(
                                 if (skrDomain != null) {
                                     Text(
                                         text = Formatters.shortAddress(walletAddress),
-                                        fontFamily = GeistFamily,
-                                        fontSize = 12.sp,
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = TrenchrColors.TextMuted,
                                     )
                                 }
@@ -465,14 +439,17 @@ fun WalletScreen(
                                         .border(0.5.dp, TrenchrColors.HairlineStrong, RoundedCornerShape(99.dp))
                                         .padding(horizontal = 10.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
-                                    ShieldCheckIcon(color = TrenchrColors.MarketGreen, size = 13.dp)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(TrenchrColors.MarketGreen),
+                                    )
                                     Text(
                                         text = "Seeker SGT · Unlimited",
-                                        fontFamily = GeistFamily,
-                                        fontWeight = FontWeight.Medium,
-                                        fontSize = 11.sp,
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = TrenchrColors.White,
                                     )
                                 }
@@ -489,9 +466,7 @@ fun WalletScreen(
                                 ) {
                                     Text(
                                         text = if (isBusy) "Verifying..." else "Verify Seeker",
-                                        fontFamily = GeistFamily,
-                                        fontWeight = FontWeight.Medium,
-                                        fontSize = 12.sp,
+                                        style = MaterialTheme.typography.labelMedium,
                                         color = TrenchrColors.White,
                                     )
                                 }
@@ -502,23 +477,18 @@ fun WalletScreen(
 
                         Text(
                             text = "Total balance",
-                            fontFamily = GeistFamily,
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             color = TrenchrColors.TextMuted,
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = Formatters.formatPortfolioUsd(totalBalance),
-                            fontFamily = GeistFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 34.sp,
-                            letterSpacing = (-1.0).sp,
+                            style = MaterialTheme.typography.displaySmall,
                             color = TrenchrColors.White,
                         )
 
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        // Realized / Unrealized PnL strip
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -544,8 +514,7 @@ fun WalletScreen(
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
                                 text = statusNotice,
-                                fontFamily = GeistFamily,
-                                fontSize = 12.sp,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = TrenchrColors.TextSecondary,
                             )
                         }
@@ -553,8 +522,7 @@ fun WalletScreen(
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
                                 text = errorMessage,
-                                fontFamily = GeistFamily,
-                                fontSize = 12.sp,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = TrenchrColors.MarketRed,
                             )
                         }
@@ -562,9 +530,7 @@ fun WalletScreen(
                     HorizontalDivider(thickness = 0.5.dp, color = TrenchrColors.Hairline)
                     Text(
                         text = "Holdings",
-                        fontFamily = GeistFamily,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp,
+                        style = MaterialTheme.typography.titleSmall,
                         color = TrenchrColors.TextSecondary,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                     )
@@ -574,8 +540,7 @@ fun WalletScreen(
                     item {
                         Text(
                             text = "No Solana token balances found for this wallet.",
-                            fontFamily = GeistFamily,
-                            fontSize = 13.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = TrenchrColors.TextMuted,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         )
@@ -603,8 +568,7 @@ fun WalletScreen(
                 item {
                     Text(
                         text = "Powered by CoinGecko API",
-                        fontFamily = GeistFamily,
-                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         color = TrenchrColors.TextMuted,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                     )
@@ -636,9 +600,7 @@ fun WalletScreen(
                 ) {
                     Text(
                         text = "Settings",
-                        fontFamily = GeistFamily,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 18.sp,
+                        style = MaterialTheme.typography.titleLarge,
                         color = TrenchrColors.White,
                     )
                     Box(
@@ -656,8 +618,7 @@ fun WalletScreen(
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = "Network",
-                    fontFamily = GeistFamily,
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = TrenchrColors.TextSecondary,
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -684,9 +645,7 @@ fun WalletScreen(
                         ) {
                             Text(
                                 text = label,
-                                fontFamily = GeistFamily,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 13.sp,
+                                style = MaterialTheme.typography.labelLarge,
                                 color = if (selected) TrenchrColors.Black else TrenchrColors.TextSecondary,
                             )
                         }
@@ -710,9 +669,7 @@ fun WalletScreen(
                     ) {
                         Text(
                             text = "Disconnect wallet",
-                            fontFamily = GeistFamily,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 14.sp,
+                            style = MaterialTheme.typography.labelLarge,
                             color = TrenchrColors.MarketRed,
                         )
                     }
@@ -726,8 +683,8 @@ fun WalletScreen(
 private fun WalletAvailabilityPill(availability: WalletAvailability) {
     val (label, dotColor) = when (availability) {
         WalletAvailability.CERTIFIED -> "Seeker Seed Vault detected" to TrenchrColors.MarketGreen
-        WalletAvailability.OTHER -> "Solana MWA wallet detected" to TrenchrColors.MarketGreen
-        WalletAvailability.NONE -> "No MWA wallet installed · Watch Mode ready" to TrenchrColors.TextMuted
+        WalletAvailability.OTHER -> "Solana wallet detected" to TrenchrColors.MarketGreen
+        WalletAvailability.NONE -> "Watch Mode ready" to TrenchrColors.TextMuted
     }
     Row(
         modifier = Modifier
@@ -746,8 +703,7 @@ private fun WalletAvailabilityPill(availability: WalletAvailability) {
         )
         Text(
             text = label,
-            fontFamily = GeistFamily,
-            fontSize = 11.sp,
+            style = MaterialTheme.typography.labelSmall,
             color = TrenchrColors.TextSecondary,
         )
     }
@@ -775,9 +731,7 @@ private fun WatchedPortfolioCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Watch mode · $label",
-                    fontFamily = GeistFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = TrenchrColors.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -785,8 +739,7 @@ private fun WatchedPortfolioCard(
                 if (portfolio.skrDomain != null) {
                     Text(
                         text = Formatters.shortAddress(portfolio.address),
-                        fontFamily = GeistFamily,
-                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         color = TrenchrColors.TextMuted,
                     )
                 }
@@ -806,10 +759,7 @@ private fun WatchedPortfolioCard(
         Spacer(modifier = Modifier.height(10.dp))
         Text(
             text = Formatters.formatPortfolioUsd(portfolio.totalBalanceUsd),
-            fontFamily = GeistFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 28.sp,
-            letterSpacing = (-0.8).sp,
+            style = MaterialTheme.typography.displaySmall,
             color = TrenchrColors.White,
         )
         Spacer(modifier = Modifier.height(10.dp))
@@ -851,16 +801,13 @@ private fun PnlMetricCell(
     Column(modifier = modifier) {
         Text(
             text = label,
-            fontFamily = GeistFamily,
-            fontSize = 11.sp,
+            style = MaterialTheme.typography.labelSmall,
             color = TrenchrColors.TextMuted,
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = Formatters.formatSignedCompactUsd(value),
-            fontFamily = GeistFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 16.sp,
+            style = MaterialTheme.typography.titleMedium,
             color = color,
         )
     }
@@ -896,9 +843,7 @@ private fun HoldingRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = holding.symbol,
-                fontFamily = GeistFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 15.sp,
+                style = MaterialTheme.typography.titleMedium,
                 color = TrenchrColors.White,
                 maxLines = 1,
             )
@@ -910,8 +855,7 @@ private fun HoldingRow(
             }
             Text(
                 text = subtitle,
-                fontFamily = GeistFamily,
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.labelSmall,
                 color = TrenchrColors.TextMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -920,16 +864,12 @@ private fun HoldingRow(
         Column(horizontalAlignment = Alignment.End) {
             Text(
                 text = Formatters.formatPortfolioUsd(holding.valueUsd),
-                fontFamily = GeistFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 15.sp,
+                style = MaterialTheme.typography.titleMedium,
                 color = TrenchrColors.White,
             )
             Text(
                 text = Formatters.formatSignedPercent(change),
-                fontFamily = GeistFamily,
-                fontWeight = FontWeight.Medium,
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.labelMedium,
                 color = deltaColor,
             )
         }
@@ -947,9 +887,7 @@ private fun HoldingRow(
             ) {
                 Text(
                     text = "Sell",
-                    fontFamily = GeistFamily,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.labelMedium,
                     color = TrenchrColors.White,
                 )
             }

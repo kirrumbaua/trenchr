@@ -895,7 +895,7 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
             _uiState.update {
                 it.copy(
                     showAlertSheet = false,
-                    alertsNotice = "Standard limit is 3 active alerts. Verify Seeker SGT in Wallet for unlimited Exit Guards.",
+                    alertsNotice = "Standard limit is 3 active alerts. Verify Seeker SGT in Wallet for unlimited alerts.",
                 )
             }
             Haptics.warning(getApplication())
@@ -908,7 +908,7 @@ class TrenchrViewModel(application: Application) : AndroidViewModel(application)
             it.copy(
                 alerts = updated,
                 showAlertSheet = false,
-                alertsNotice = "Exit Guard armed for ${token.symbol} (${bundle.size} triggers)",
+                alertsNotice = "Alerts set for ${token.symbol} (${bundle.size} rules)",
             )
         }
         Haptics.confirm(getApplication())

@@ -182,7 +182,7 @@ class TrenchrUnitTest {
         )
         val dangerRadar = ExitLiquidityRadar(
             verdict = ExitVerdict.DANGER,
-            headline = "Danger — active mint authority",
+            headline = "Active mint authority can inflate supply",
             tradersAnalyzed = 10,
             winnersHoldingCount = 6,
             winnersExitedCount = 4,
@@ -216,7 +216,7 @@ class TrenchrUnitTest {
         )
         val crowdedRadar = ExitLiquidityRadar(
             verdict = ExitVerdict.CROWDED,
-            headline = "Exit risk — 9/10 top winners out (2.7x above entry)",
+            headline = "9 of 10 top traders exited",
             tradersAnalyzed = 10,
             winnersHoldingCount = 1,
             winnersExitedCount = 9,
@@ -227,27 +227,59 @@ class TrenchrUnitTest {
         val cautionGuard = SwapGuardEvaluator.evaluate(crowdedRadar, cleanSafety, highImpactQuote)
         assertEquals(GuardLevel.CAUTION, cautionGuard.level)
         assertTrue(cautionGuard.requiresWarningHaptic)
-        assertTrue(cautionGuard.reasons.any { it.contains("9/10") })
-        assertTrue(cautionGuard.reasons.any { it.contains("2.7x above") })
+        assertTrue(cautionGuard.reasons.any { it.contains("9 of 10") })
         assertTrue(cautionGuard.reasons.any { it.contains("4.20%") })
-
-        val retracedCrowded = crowdedRadar.copy(priceVsWinnersMultiple = 0.25)
-        val retracedGuard = SwapGuardEvaluator.evaluate(retracedCrowded, cleanSafety, lowImpactQuote)
-        assertTrue(retracedGuard.reasons.any { it.contains("75% below") })
-        assertFalse(retracedGuard.reasons.any { it.contains("above", ignoreCase = true) })
+        assertFalse(cautionGuard.reasons.any { it.contains("—") })
 
         val earlyRadar = ExitLiquidityRadar(
             verdict = ExitVerdict.EARLY,
-            headline = "Early entry — 7/10 top winners still holding",
+            headline = "7 of 10 top traders holding",
             tradersAnalyzed = 10,
             winnersHoldingCount = 7,
             winnersExitedCount = 3,
             winnersAvgEntryUsd = 0.009,
             priceVsWinnersMultiple = 1.12,
         )
-        val safeGuard = SwapGuardEvaluator.evaluate(earlyRadar, cleanSafety, lowImpactQuote)
+        val liquidToken = MarketToken(
+            mint = "MintLiquid111111111111111111111111111111111",
+            poolAddress = "Pool111111111111111111111111111111111111111",
+            symbol = "LIQ",
+            name = "Liquid",
+            imageUrl = null,
+            dexName = "Raydium",
+            priceUsd = 0.01,
+            priceChange5m = 0.5,
+            priceChange1h = 2.0,
+            priceChange24h = 10.0,
+            volume24hUsd = 1_250_000.0,
+            liquidityUsd = 450_000.0,
+            fdvUsd = 10_000_000.0,
+            marketCapUsd = 10_000_000.0,
+            buys24h = 2000,
+            sells24h = 1500,
+            buyRatio = 0.57,
+            sparkline = emptyList(),
+            coingeckoCoinId = null,
+            decimals = 6,
+        )
+        assertFalse(SwapGuardEvaluator.isThinVolume(liquidToken))
+        val safeGuard = SwapGuardEvaluator.evaluate(earlyRadar, cleanSafety, lowImpactQuote, liquidToken)
         assertEquals(GuardLevel.SAFE, safeGuard.level)
         assertFalse(safeGuard.requiresWarningHaptic)
+
+        // False-green protection: $1.6K volume on $47B FDV must flag Thin volume as DANGER
+        val thinHighFdvToken = liquidToken.copy(
+            symbol = "FAKE",
+            volume24hUsd = 1_600.0,
+            liquidityUsd = 80_000.0,
+            fdvUsd = 47_000_000_000.0,
+            marketCapUsd = 47_000_000_000.0,
+        )
+        assertTrue(SwapGuardEvaluator.isThinVolume(thinHighFdvToken))
+        val thinGuard = SwapGuardEvaluator.evaluate(earlyRadar, cleanSafety, lowImpactQuote, thinHighFdvToken)
+        assertEquals(GuardLevel.DANGER, thinGuard.level)
+        assertTrue(thinGuard.requiresWarningHaptic)
+        assertTrue(thinGuard.reasons.any { it.contains("Thin volume", ignoreCase = true) })
     }
 
     @Test
@@ -277,12 +309,10 @@ class TrenchrUnitTest {
     }
 
     @Test
-    fun formatsPoolAgeAndEntryMultipleCleanly() {
+    fun formatsPoolAgeCleanly() {
         assertEquals("<1h", Formatters.formatPoolAge(0.4))
         assertEquals("4h", Formatters.formatPoolAge(4.2))
         assertEquals("2d", Formatters.formatPoolAge(52.0))
         assertEquals("62d", Formatters.formatPoolAge(1490.0))
-        assertEquals("2.7x above winners", Formatters.formatEntryMultiple(2.72))
-        assertEquals("0.85x (below winners)", Formatters.formatEntryMultiple(0.85))
     }
 }

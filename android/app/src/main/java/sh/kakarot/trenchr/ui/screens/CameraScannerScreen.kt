@@ -416,7 +416,7 @@ private fun LiveCameraPreview(
                     )
                     onCameraBound(cam)
                 }.onFailure {
-                    onScanStatus("Camera unavailable on this device — pick a screenshot below")
+                    onScanStatus("Camera unavailable on this device. Pick a screenshot below.")
                 }
             }, ContextCompat.getMainExecutor(ctx))
 

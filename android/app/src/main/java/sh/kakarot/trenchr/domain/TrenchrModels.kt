@@ -90,7 +90,7 @@ enum class ExitVerdict {
 
 data class ExitLiquidityRadar(
     val verdict: ExitVerdict = ExitVerdict.MIXED,
-    val headline: String = "Neutral entry — monitor live pool flow",
+    val headline: String = "Monitor live pool flow",
     val tradersAnalyzed: Int = 0,
     val winnersHoldingCount: Int = 0,
     val winnersExitedCount: Int = 0,
