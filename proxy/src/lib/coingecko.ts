@@ -1,6 +1,9 @@
 import type {
   AlertTokenSnapshot,
   ChartRange,
+  ContractSafety,
+  ExitLiquidityRadar,
+  ExitVerdict,
   MarketTab,
   MarketToken,
   OhlcvCandle,
@@ -420,6 +423,165 @@ function getOhlcvParams(range: ChartRange): { timeframe: string; aggregate: numb
   }
 }
 
+function parseAuthorityFlag(raw: unknown): boolean | null {
+  if (typeof raw === "boolean") return raw;
+  if (typeof raw === "string") {
+    const lower = raw.trim().toLowerCase();
+    if (lower === "yes" || lower === "true" || lower === "enabled" || lower === "active") return true;
+    if (lower === "no" || lower === "false" || lower === "disabled" || lower === "revoked") return false;
+  }
+  return null;
+}
+
+export function extractContractSafety(
+  infoAttr: Record<string, unknown> | null | undefined,
+  poolAttr: Record<string, unknown> | null | undefined,
+  nowMs: number = Date.now()
+): ContractSafety {
+  const info = infoAttr ?? {};
+  const pool = poolAttr ?? {};
+  const mintAuthorityActive = parseAuthorityFlag(info.mint_authority);
+  const freezeAuthorityActive = parseAuthorityFlag(info.freeze_authority);
+  const lockedLiquidityPct = parseNum(pool.locked_liquidity_percentage);
+  const poolCreatedAt =
+    typeof pool.pool_created_at === "string" && pool.pool_created_at.trim()
+      ? pool.pool_created_at.trim()
+      : null;
+
+  let poolAgeHours: number | null = null;
+  if (poolCreatedAt) {
+    const createdMs = Date.parse(poolCreatedAt);
+    if (Number.isFinite(createdMs) && nowMs >= createdMs) {
+      poolAgeHours = Number(((nowMs - createdMs) / 3_600_000).toFixed(1));
+    }
+  }
+
+  const devHoldingPct = parseNum(info.developer_holding_percentage);
+  const lp = (info.launchpad_details as Record<string, unknown> | null | undefined) ?? null;
+  const launchpadGraduationPct = lp ? parseNum(lp.graduation_percentage) : null;
+  const launchpadCompleted =
+    lp && typeof lp.completed === "boolean" ? lp.completed : null;
+
+  return {
+    mintAuthorityActive,
+    freezeAuthorityActive,
+    lockedLiquidityPct,
+    poolCreatedAt,
+    poolAgeHours,
+    devHoldingPct,
+    launchpadGraduationPct,
+    launchpadCompleted,
+  };
+}
+
+export function computeExitLiquidityRadar(
+  livePriceUsd: number,
+  rawTraders: Array<Record<string, unknown>>,
+  safety: ContractSafety
+): ExitLiquidityRadar {
+  const slice = rawTraders.slice(0, 10);
+  let winnersHoldingCount = 0;
+  let winnersExitedCount = 0;
+  let weightedEntrySum = 0;
+  let weightUsdSum = 0;
+
+  for (const t of slice) {
+    const boughtQty = parseNum(t.total_buy_token_amount) ?? 0;
+    const soldQty = parseNum(t.total_sell_token_amount) ?? 0;
+    const tokenBalance = parseNum(t.token_balance);
+
+    let stillHolding = false;
+    if (boughtQty > 0) {
+      const remainingRatio = Math.max(0, boughtQty - soldQty) / boughtQty;
+      stillHolding = remainingRatio >= 0.15;
+    } else if (tokenBalance !== null && tokenBalance > 0) {
+      stillHolding = true;
+    }
+
+    if (stillHolding) winnersHoldingCount++;
+    else winnersExitedCount++;
+
+    const avgBuy = parseNum(t.average_buy_price_usd);
+    const buyUsd = parseNum(t.total_buy_usd) ?? 0;
+    if (avgBuy !== null && avgBuy > 0) {
+      const w = buyUsd > 0 ? buyUsd : 1;
+      weightedEntrySum += avgBuy * w;
+      weightUsdSum += w;
+    }
+  }
+
+  const tradersAnalyzed = slice.length;
+  const winnersAvgEntryUsd = weightUsdSum > 0 ? weightedEntrySum / weightUsdSum : null;
+  const priceVsWinnersMultiple =
+    winnersAvgEntryUsd && winnersAvgEntryUsd > 0 && livePriceUsd > 0
+      ? Number((livePriceUsd / winnersAvgEntryUsd).toFixed(2))
+      : null;
+
+  let verdict: ExitVerdict = "MIXED";
+  let headline = "Neutral entry — monitor live pool flow";
+
+  if (safety.mintAuthorityActive === true) {
+    verdict = "DANGER";
+    headline = "Danger — active mint authority can dilute supply";
+  } else if (safety.freezeAuthorityActive === true) {
+    verdict = "DANGER";
+    headline = "Danger — freeze authority can lock your wallet";
+  } else if (tradersAnalyzed >= 3) {
+    const exitedShare = winnersExitedCount / tradersAnalyzed;
+    if (
+      exitedShare >= 0.7 ||
+      (priceVsWinnersMultiple !== null && priceVsWinnersMultiple >= 2.5 && exitedShare >= 0.5)
+    ) {
+      verdict = "CROWDED";
+      const multStr = priceVsWinnersMultiple !== null ? ` (${priceVsWinnersMultiple}x above entry)` : "";
+      headline = `Exit risk — ${winnersExitedCount}/${tradersAnalyzed} top winners out${multStr}`;
+    } else if (
+      winnersHoldingCount / tradersAnalyzed >= 0.6 &&
+      (priceVsWinnersMultiple === null || priceVsWinnersMultiple <= 1.8)
+    ) {
+      verdict = "EARLY";
+      headline = `Early entry — ${winnersHoldingCount}/${tradersAnalyzed} top winners still holding`;
+    } else {
+      verdict = "MIXED";
+      headline = `Mixed flow — ${winnersHoldingCount}/${tradersAnalyzed} top winners holding`;
+    }
+  }
+
+  return {
+    verdict,
+    headline,
+    tradersAnalyzed,
+    winnersHoldingCount,
+    winnersExitedCount,
+    winnersAvgEntryUsd,
+    priceVsWinnersMultiple,
+  };
+}
+
+export function mergeWalletTokenStats(
+  holdings: WalletHolding[],
+  rawTokenStats: Array<Record<string, unknown>> | undefined
+): WalletHolding[] {
+  if (!rawTokenStats || rawTokenStats.length === 0) return holdings;
+  const byMint = new Map<string, Record<string, unknown>>();
+  for (const row of rawTokenStats) {
+    const rawAddr = String(row.address ?? "").trim();
+    if (!rawAddr) continue;
+    const mint = rawAddr === NATIVE_SOL_CG_ADDR ? SOL_MINT : rawAddr;
+    byMint.set(mint, row);
+  }
+  return holdings.map((h) => {
+    const stat = byMint.get(h.mint);
+    if (!stat) return h;
+    return {
+      ...h,
+      averageBuyPriceUsd: parseNum(stat.average_buy_price_usd),
+      realizedPnlUsd: parseNum(stat.realized_pnl_usd),
+      unrealizedPnlUsd: parseNum(stat.unrealized_pnl_usd),
+    };
+  });
+}
+
 export async function fetchTokenDetail(
   rawQuery: string,
   range: ChartRange = "24H",
@@ -440,6 +602,7 @@ export async function fetchTokenDetail(
   let topTradersPromise: Promise<{ data?: { attributes?: { traders?: Array<Record<string, unknown>> } } }> | null = null;
   let tradesPromise: Promise<{ data?: Array<{ attributes?: Record<string, unknown> }> }> | null = null;
   let infoPromise: Promise<{ data?: { attributes?: Record<string, unknown> } }> | null = null;
+  let poolInfoPromise: Promise<{ data?: { attributes?: Record<string, unknown> } }> | null = null;
   const solInsightsPromise = cgFetch<Array<Record<string, unknown>>>(
     `/insights?coin_id=solana&per_page=2`,
     180_000
@@ -459,7 +622,7 @@ export async function fetchTokenDetail(
       120_000
     );
     topTradersPromise = cgFetch(
-      `/onchain/networks/solana/tokens/${fastMint}/top_traders?traders=5`,
+      `/onchain/networks/solana/tokens/${fastMint}/top_traders?traders=10`,
       120_000
     );
     tradesPromise = cgFetch(
@@ -467,6 +630,7 @@ export async function fetchTokenDetail(
       20_000
     );
     infoPromise = cgFetch(`/onchain/networks/solana/tokens/${fastMint}/info`, 300_000);
+    poolInfoPromise = cgFetch(`/onchain/networks/solana/pools/${fastPool}`, 120_000);
   }
 
   const candidates = await searchSolanaTokens(rawQuery);
@@ -475,7 +639,7 @@ export async function fetchTokenDetail(
     throw new Error(`Token not found on Solana: ${rawQuery}`);
   }
 
-  const [ohlcvRes, holdersRes, holdersChartRes, topTradersRes, tradesRes, infoRes, solInsightsRes] =
+  const [ohlcvRes, holdersRes, holdersChartRes, topTradersRes, tradesRes, infoRes, poolInfoRes, solInsightsRes] =
     await Promise.allSettled([
       ohlcvPromise ??
         cgFetch<{ data?: { attributes?: { ohlcv_list?: number[][] } } }>(
@@ -493,7 +657,7 @@ export async function fetchTokenDetail(
       topTradersPromise ??
         cgFetch<{
           data?: { attributes?: { traders?: Array<Record<string, unknown>> } };
-        }>(`/onchain/networks/solana/tokens/${token.mint}/top_traders?traders=5`, 120_000),
+        }>(`/onchain/networks/solana/tokens/${token.mint}/top_traders?traders=10`, 120_000),
       tradesPromise ??
         cgFetch<{
           data?: Array<{ attributes?: Record<string, unknown> }>;
@@ -505,13 +669,18 @@ export async function fetchTokenDetail(
         cgFetch<{
           data?: { attributes?: Record<string, unknown> };
         }>(`/onchain/networks/solana/tokens/${token.mint}/info`, 300_000),
+      poolInfoPromise ??
+        cgFetch<{
+          data?: { attributes?: Record<string, unknown> };
+        }>(`/onchain/networks/solana/pools/${token.poolAddress}`, 120_000),
       solInsightsPromise,
     ]);
 
-  // Enrich token metadata from /info if available
+  // Enrich token metadata from /info & /pools/{pool}
   let gtScore: number | null = null;
-  if (infoRes.status === "fulfilled" && infoRes.value.data?.attributes) {
-    const infoAttr = infoRes.value.data.attributes;
+  const infoAttr = infoRes.status === "fulfilled" ? infoRes.value.data?.attributes : undefined;
+  const poolAttr = poolInfoRes.status === "fulfilled" ? poolInfoRes.value.data?.attributes : undefined;
+  if (infoAttr) {
     if (!token.imageUrl) {
       token.imageUrl = cleanImageUrl(infoAttr.image_url);
     }
@@ -522,6 +691,7 @@ export async function fetchTokenDetail(
     if (infoDecimals !== null) token.decimals = infoDecimals;
     gtScore = parseNum(infoAttr.gt_score);
   }
+  const safety = extractContractSafety(infoAttr, poolAttr);
 
   // Parse OHLCV candles ascending by timestamp
   const candles: OhlcvCandle[] = [];
@@ -584,23 +754,31 @@ export async function fetchTokenDetail(
     }
   }
 
-  // Smart-money top traders
+  // Smart-money top traders + Exit-Liquidity Radar
+  const rawTradersList =
+    topTradersRes.status === "fulfilled"
+      ? topTradersRes.value.data?.attributes?.traders ?? []
+      : [];
+  const exitRadar = computeExitLiquidityRadar(token.priceUsd, rawTradersList, safety);
+
   const topTraders: TopTrader[] = [];
-  if (topTradersRes.status === "fulfilled") {
-    const traders = topTradersRes.value.data?.attributes?.traders ?? [];
-    for (const t of traders.slice(0, 5)) {
-      const realized = parseNum(t.realized_pnl_usd);
-      if (realized === null) continue;
-      topTraders.push({
-        address: String(t.address ?? ""),
-        realizedPnlUsd: realized,
-        unrealizedPnlUsd: parseNum(t.unrealized_pnl_usd),
-        totalBuyUsd: parseNum(t.total_buy_usd) ?? 0,
-        totalSellUsd: parseNum(t.total_sell_usd) ?? 0,
-        buyCount: parseNum(t.total_buy_count) ?? 0,
-        sellCount: parseNum(t.total_sell_count) ?? 0,
-      });
-    }
+  for (const t of rawTradersList.slice(0, 5)) {
+    const realized = parseNum(t.realized_pnl_usd);
+    if (realized === null) continue;
+    const boughtQty = parseNum(t.total_buy_token_amount) ?? 0;
+    const soldQty = parseNum(t.total_sell_token_amount) ?? 0;
+    const stillHolding = boughtQty > 0 ? Math.max(0, boughtQty - soldQty) / boughtQty >= 0.15 : false;
+    topTraders.push({
+      address: String(t.address ?? ""),
+      realizedPnlUsd: realized,
+      unrealizedPnlUsd: parseNum(t.unrealized_pnl_usd),
+      totalBuyUsd: parseNum(t.total_buy_usd) ?? 0,
+      totalSellUsd: parseNum(t.total_sell_usd) ?? 0,
+      buyCount: parseNum(t.total_buy_count) ?? 0,
+      sellCount: parseNum(t.total_sell_count) ?? 0,
+      averageBuyPriceUsd: parseNum(t.average_buy_price_usd),
+      stillHolding,
+    });
   }
 
   // Recent whale pool trades (great fallback/complement to topTraders)
@@ -673,6 +851,8 @@ export async function fetchTokenDetail(
     recentWhaleTrades,
     insights,
     gtScore,
+    exitRadar,
+    safety,
     updatedAt: new Date().toISOString(),
   };
 }
@@ -699,6 +879,7 @@ export async function fetchWalletBalancesAndPnl(walletAddress: string): Promise<
           total_realized_pnl_usd?: string | number;
           total_unrealized_pnl_usd?: string | number;
           total_tokens?: number;
+          token_stats?: Array<Record<string, unknown>>;
         };
       };
     }>(`/onchain/wallets/${walletAddress}/pnl?networks=solana`, 45_000),
@@ -766,12 +947,14 @@ export async function fetchWalletBalancesAndPnl(walletAddress: string): Promise<
   let realizedPnlUsd: number | null = null;
   let unrealizedPnlUsd: number | null = null;
   let totalPnlUsd: number | null = null;
+  let rawTokenStats: Array<Record<string, unknown>> | undefined;
 
   if (pnlRes.status === "fulfilled") {
     const attr = pnlRes.value.data?.attributes ?? {};
     const totalTokens = parseNum(attr.total_tokens) ?? 0;
     const r = parseNum(attr.total_realized_pnl_usd);
     const u = parseNum(attr.total_unrealized_pnl_usd);
+    rawTokenStats = Array.isArray(attr.token_stats) ? attr.token_stats : undefined;
     if (totalTokens > 0 || (r !== null && r !== 0) || (u !== null && u !== 0)) {
       realizedPnlUsd = r ?? 0;
       unrealizedPnlUsd = u ?? 0;
@@ -779,12 +962,14 @@ export async function fetchWalletBalancesAndPnl(walletAddress: string): Promise<
     }
   }
 
+  const enrichedHoldings = mergeWalletTokenStats(holdings, rawTokenStats);
+
   return {
     totalBalanceUsd,
     realizedPnlUsd,
     unrealizedPnlUsd,
     totalPnlUsd,
-    holdings: holdings.slice(0, 25),
+    holdings: enrichedHoldings.slice(0, 25),
   };
 }
 

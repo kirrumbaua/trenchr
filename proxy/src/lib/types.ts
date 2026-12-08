@@ -49,6 +49,31 @@ export interface TopTrader {
   totalSellUsd: number;
   buyCount: number;
   sellCount: number;
+  averageBuyPriceUsd?: number | null;
+  stillHolding?: boolean;
+}
+
+export type ExitVerdict = "EARLY" | "MIXED" | "CROWDED" | "DANGER";
+
+export interface ExitLiquidityRadar {
+  verdict: ExitVerdict;
+  headline: string;
+  tradersAnalyzed: number;
+  winnersHoldingCount: number;
+  winnersExitedCount: number;
+  winnersAvgEntryUsd: number | null;
+  priceVsWinnersMultiple: number | null;
+}
+
+export interface ContractSafety {
+  mintAuthorityActive: boolean | null;
+  freezeAuthorityActive: boolean | null;
+  lockedLiquidityPct: number | null;
+  poolCreatedAt: string | null;
+  poolAgeHours: number | null;
+  devHoldingPct: number | null;
+  launchpadGraduationPct: number | null;
+  launchpadCompleted: boolean | null;
 }
 
 export interface PoolTrade {
@@ -78,6 +103,8 @@ export interface TokenDetailPayload {
   recentWhaleTrades: PoolTrade[];
   insights: TokenInsight[];
   gtScore: number | null;
+  exitRadar: ExitLiquidityRadar;
+  safety: ContractSafety;
   updatedAt: string;
 }
 
@@ -102,6 +129,9 @@ export interface WalletHolding {
   valueUsd: number;
   priceChange24h: number | null;
   decimals: number;
+  averageBuyPriceUsd?: number | null;
+  realizedPnlUsd?: number | null;
+  unrealizedPnlUsd?: number | null;
 }
 
 export interface WalletPortfolioPayload {

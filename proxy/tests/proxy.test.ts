@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  computeExitLiquidityRadar,
+  extractContractSafety,
   isSolanaBase58Address,
+  mergeWalletTokenStats,
   parsePoolToMarketToken,
   reconstructSparkline,
 } from "@/lib/coingecko";
@@ -107,5 +110,122 @@ describe("Digital Asset Links strict MIME type", () => {
     const body = await res.json();
     expect(body[0].target.package_name).toBe("sh.kakarot.trenchr");
     expect(body[0].target.sha256_cert_fingerprints[0]).toMatch(/^80:DC:8A:56:/);
+  });
+});
+
+describe("Exit-Liquidity Radar, Contract Safety, and Wallet Entry Basis", () => {
+  it("flags CROWDED exit-liquidity risk when most top winners already sold below current price", () => {
+    const rawTraders = Array.from({ length: 10 }, (_, idx) => ({
+      address: `Trader${idx}111111111111111111111111111111111`,
+      realized_pnl_usd: "50000",
+      average_buy_price_usd: "0.0047",
+      total_buy_usd: "100000",
+      total_buy_token_amount: "20000000",
+      total_sell_token_amount: idx === 0 ? "5000000" : "21000000", // only 1 of 10 still holds
+    }));
+    const cleanSafety = extractContractSafety(
+      { mint_authority: "no", freeze_authority: "no", developer_holding_percentage: "0.0" },
+      { locked_liquidity_percentage: "100.0", pool_created_at: "2026-10-07T01:44:30Z" },
+      Date.parse("2026-12-08T16:00:00Z")
+    );
+
+    const radar = computeExitLiquidityRadar(0.0128, rawTraders, cleanSafety);
+    expect(radar.tradersAnalyzed).toBe(10);
+    expect(radar.winnersHoldingCount).toBe(1);
+    expect(radar.winnersExitedCount).toBe(9);
+    expect(radar.winnersAvgEntryUsd).toBeCloseTo(0.0047, 5);
+    expect(radar.priceVsWinnersMultiple).toBeCloseTo(2.72, 1);
+    expect(radar.verdict).toBe("CROWDED");
+    expect(radar.headline.toLowerCase()).toContain("9/10");
+  });
+
+  it("classifies EARLY entry when majority of top winners still hold near current price", () => {
+    const rawTraders = Array.from({ length: 10 }, (_, idx) => ({
+      address: `Early${idx}1111111111111111111111111111111111`,
+      realized_pnl_usd: "12000",
+      average_buy_price_usd: "0.0090",
+      total_buy_usd: "40000",
+      total_buy_token_amount: "4400000",
+      total_sell_token_amount: idx < 7 ? "500000" : "4400000", // 7 of 10 still holding
+    }));
+    const cleanSafety = extractContractSafety(
+      { mint_authority: "no", freeze_authority: "no", developer_holding_percentage: "1.2" },
+      { locked_liquidity_percentage: "99.5", pool_created_at: "2026-12-01T00:00:00Z" },
+      Date.parse("2026-12-08T00:00:00Z")
+    );
+
+    const radar = computeExitLiquidityRadar(0.0102, rawTraders, cleanSafety);
+    expect(radar.verdict).toBe("EARLY");
+    expect(radar.winnersHoldingCount).toBe(7);
+    expect(radar.priceVsWinnersMultiple).toBeCloseTo(1.13, 2);
+  });
+
+  it("overrides verdict to DANGER whenever mint or freeze authority is active", () => {
+    const rawTraders = [
+      {
+        address: "Hold111111111111111111111111111111111111111",
+        realized_pnl_usd: "5000",
+        average_buy_price_usd: "0.01",
+        total_buy_usd: "20000",
+        total_buy_token_amount: "2000000",
+        total_sell_token_amount: "0",
+      },
+    ];
+    const dangerousSafety = extractContractSafety(
+      { mint_authority: "yes", freeze_authority: "no", developer_holding_percentage: "14.5" },
+      { locked_liquidity_percentage: "0", pool_created_at: "2026-12-08T15:00:00Z" },
+      Date.parse("2026-12-08T16:00:00Z")
+    );
+
+    expect(dangerousSafety.mintAuthorityActive).toBe(true);
+    expect(dangerousSafety.freezeAuthorityActive).toBe(false);
+    expect(dangerousSafety.poolAgeHours).toBeCloseTo(1, 1);
+    expect(dangerousSafety.devHoldingPct).toBeCloseTo(14.5, 2);
+
+    const radar = computeExitLiquidityRadar(0.0105, rawTraders, dangerousSafety);
+    expect(radar.verdict).toBe("DANGER");
+    expect(radar.headline.toLowerCase()).toContain("mint");
+  });
+
+  it("parses launchpad graduation details and merges per-token wallet entry basis", () => {
+    const safety = extractContractSafety(
+      {
+        mint_authority: "no",
+        freeze_authority: "no",
+        developer_holding_percentage: "0.0",
+        launchpad_details: { graduation_percentage: 36.4, completed: false },
+      },
+      { locked_liquidity_percentage: "100.0", pool_created_at: "2026-12-08T12:00:00Z" },
+      Date.parse("2026-12-08T16:00:00Z")
+    );
+    expect(safety.launchpadGraduationPct).toBeCloseTo(36.4, 1);
+    expect(safety.launchpadCompleted).toBe(false);
+    expect(safety.lockedLiquidityPct).toBeCloseTo(100.0, 1);
+    expect(safety.poolAgeHours).toBeCloseTo(4, 1);
+
+    const holdings = [
+      {
+        mint: "2j5SaS7xy776qCBpyPQbZjyQSAtKiFgrwjfErthnW2ZM",
+        symbol: "CLAUDIA",
+        name: "Claudia",
+        imageUrl: null,
+        balance: 10000,
+        priceUsd: 0.0128,
+        valueUsd: 128,
+        priceChange24h: 17.1,
+        decimals: 6,
+      },
+    ];
+    const enriched = mergeWalletTokenStats(holdings, [
+      {
+        address: "2j5SaS7xy776qCBpyPQbZjyQSAtKiFgrwjfErthnW2ZM",
+        average_buy_price_usd: "0.0085",
+        realized_pnl_usd: "42.5",
+        unrealized_pnl_usd: "43.0",
+      },
+    ]);
+    expect(enriched[0].averageBuyPriceUsd).toBeCloseTo(0.0085, 5);
+    expect(enriched[0].realizedPnlUsd).toBeCloseTo(42.5, 2);
+    expect(enriched[0].unrealizedPnlUsd).toBeCloseTo(43.0, 2);
   });
 });
