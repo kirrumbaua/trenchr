@@ -533,7 +533,16 @@ export function computeExitLiquidityRadar(
       (priceVsWinnersMultiple !== null && priceVsWinnersMultiple >= 2.5 && exitedShare >= 0.5)
     ) {
       verdict = "CROWDED";
-      const multStr = priceVsWinnersMultiple !== null ? ` (${priceVsWinnersMultiple}x above entry)` : "";
+      let multStr = "";
+      if (priceVsWinnersMultiple !== null) {
+        if (priceVsWinnersMultiple >= 1.05) {
+          multStr = ` (${priceVsWinnersMultiple.toFixed(1)}x above winners' avg)`;
+        } else if (priceVsWinnersMultiple < 0.95) {
+          multStr = ` (${Math.round((1 - priceVsWinnersMultiple) * 100)}% below winners' avg)`;
+        } else {
+          multStr = " (near winners' avg)";
+        }
+      }
       headline = `Exit risk — ${winnersExitedCount}/${tradersAnalyzed} top winners out${multStr}`;
     } else if (
       winnersHoldingCount / tradersAnalyzed >= 0.6 &&
