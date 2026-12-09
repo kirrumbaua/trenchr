@@ -9,7 +9,7 @@ Point your camera, or share any chart screenshot, QR code, or contract address, 
 - **GitHub Release:** https://github.com/kirrumbaua/trenchr/releases/tag/v1.2.0
 - **Direct Signed APK Download:** https://github.com/kirrumbaua/trenchr/releases/download/v1.2.0/trenchr-v1.2.0-release.apk
 - **Live Edge API Proxy & Verified Digital Asset Links:** https://trenchr-gamma.vercel.app (`/.well-known/assetlinks.json`)
-- **Demo Video (X):** https://x.com/0xkakarotsh/status/2130392991005368699
+- **Demo Video (X):** https://x.com/0xkakarotsh/status/2130626311496589638
 
 ## Screenshots
 
