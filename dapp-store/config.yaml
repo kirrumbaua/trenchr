@@ -88,7 +88,7 @@ solana_mobile_dapp_publisher_portal:
   google_store_package: ""
   testing_instructions: >-
     1. Open Trenchr to browse live Solana Trending, Volume, and Gainers pools powered by CoinGecko
-       Pro, or tap the bottom-right Scan button to test the live CameraX QR and OCR scanner (or
+       Pro, or tap the scan icon in the Markets search bar to test the live CameraX QR and OCR scanner (or
        pick a chart screenshot from the gallery).
     2. Tap any Solana token to scrub the interactive OHLCV chart across 1H, 24H, 7D, and 30D,
        review top-trader holding status, contract safety, liquidity lock, and volume checks, and
